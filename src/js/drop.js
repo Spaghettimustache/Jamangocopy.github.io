@@ -66,9 +66,12 @@ const FX = {
   },
 };
 
-function makeEgg(gIndex, golden) {
-  const G = GARDENS[gIndex];
-  const base = golden ? 0xffd23f : 0xfff6e6, spot = golden ? 0xffffff : G.accent;
+// lvl: egg level (grows with the player's level and changes the shell)
+function makeEgg(gIndex, golden, lvl = 1) {
+  const G = GARDENS[gIndex], st = eggStyle(lvl);
+  const rainbow = !golden && st[2] === 'rainbow';
+  const base = golden ? 0xffd23f : st[1], spot = golden ? 0xffffff : rainbow ? 0xffffff : (st[2] === null ? G.accent : st[2]);
+  if (!golden && lvl >= 17) golden = 'shine';
   const g = new THREE.Group();
   const shellMat = new THREE.MeshStandardMaterial({ color: base, roughness: golden ? 0.22 : 0.38, metalness: golden ? 0.55 : 0, emissive: golden ? 0x553300 : 0x000000 });
   const shell = new THREE.Mesh(GEO.egg, shellMat); shell.scale.set(1.2, 1, 1.2); shell.castShadow = true; g.add(shell);
@@ -83,11 +86,12 @@ function makeEgg(gIndex, golden) {
   };
   [[0.9, 0, 0.26], [1.0, 1.9, 0.22], [0.85, 3.8, 0.24], [2.3, 1.0, 0.2], [2.25, 3.0, 0.22], [2.4, 5.0, 0.18], [1.1, 5.4, 0.16], [2.6, 0.2, 0.14]].forEach(([a, phi, s]) => put(a, phi, s, s * 0.85, 0.06));
   for (let k = 0; k < 18; k++) put(1.62 + (k % 2 ? 0.16 : -0.16), k / 18 * Math.PI * 2, 0.11, 0.11, 0.05);
+  if (rainbow) parts.forEach((pt, k) => { pt.c = new THREE.Color().setHSL(k / parts.length, 0.9, 0.6).getHex(); });
   const deco = new THREE.Mesh(PetFactory.merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: golden ? 0.3 : 0 }));
   deco.castShadow = true; g.add(deco);
   const band = new THREE.Mesh(new THREE.TorusGeometry(prof(1.62).r, 0.035, 8, 40), new THREE.MeshStandardMaterial({ color: spot, roughness: 0.4 }));
   band.rotation.x = Math.PI / 2; band.position.y = prof(1.62).y; g.add(band);
-  if (golden) { const glow = FX.sprite(TEX.soft, 0xffd23f, true); glow.scale.setScalar(2.6); glow.position.y = 0.62; glow.material.opacity = 0.45; g.add(glow); }
+  if (golden) { const glow = FX.sprite(TEX.soft, golden === 'shine' ? spot === 0xffffff ? 0xff9ff3 : spot : 0xffd23f, true); glow.scale.setScalar(2.6); glow.position.y = 0.62; glow.material.opacity = 0.45; g.add(glow); }
   g.userData.mesh = shell;
   return g;
 }
@@ -158,7 +162,7 @@ const Dig = {
     const pm = new THREE.PointsMaterial({ map: TEX.soft, color: 0xffe9c8, size: 0.14, transparent: true, depthWrite: false, opacity: 0.8 });
     scene.add(new THREE.Points(pg, pm)); own.push(pg, pm);
     // the egg, with a soft glow under it
-    const egg = makeEgg(gi, golden); egg.scale.setScalar(0.9); scene.add(egg);
+    const egg = makeEgg(gi, golden, Game.eggLevel()); egg.scale.setScalar(0.9); scene.add(egg);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, color: golden ? 0xffd23f : G.accent, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     glow.scale.setScalar(2.2); scene.add(glow); own.push(glow.material);
     const cam = new THREE.PerspectiveCamera(72, 1, 0.1, 40);
@@ -214,11 +218,13 @@ const Drop = {
   start(gIndex, source = 'drop') {
     if (this.active) return;
     this.active = true; this.g = gIndex; this.source = source; this.t = 0;
-    this.gifts = 1; this.giftsTaken = 0; this.giftsLeft = 2 + (S.perks.gifts ? 1 : 0);
+    // luck gifts are not guaranteed: 25% none, 50% one, 25% two
+    const r = Math.random();
+    this.gifts = 1; this.giftsTaken = 0; this.giftsLeft = r < 0.25 ? 0 : r < 0.75 ? 1 : 2;
     Game.setCinematic(true);
     Game.char.root.position.copy(Game.player.pos);
     Game.char.root.rotation.y = Game.player.yaw;
-    this.egg = makeEgg(gIndex, source === 'golden');
+    this.egg = makeEgg(gIndex, source === 'golden', Game.eggLevel());
     Game.scene.add(this.egg);
     if (source === 'drop') {
       this.phase = 'meter';
@@ -227,7 +233,7 @@ const Drop = {
       this.el.zone.style.left = (this.zoneStart * 100) + '%'; this.el.zone.style.width = (this.zoneW * 100) + '%';
       this.el.meter.classList.add('show');
       this.el.meterText.textContent = 'TAP TO DROP!';
-      this.el.meterInfo.textContent = `${GARDENS[gIndex].name} • Power ${Game.power()}`;
+      this.el.meterInfo.textContent = `💪 ${U.num(Game.strength())} Strength • 🥚 Egg Lv ${Game.eggLevel()}`;
       this.meterSpeed = 1.15 + Math.random() * 0.25;
     } else {
       this.phase = 'hatch'; this.t = 0;
@@ -239,8 +245,6 @@ const Drop = {
   cancel() {
     if (this.phase !== 'meter') return;
     this.el.meter.classList.remove('show');
-    // refund the drop cost
-    if (GARDENS[this.g].dropCost) Game.addMoney(GARDENS[this.g].dropCost, false);
     this.cleanup();
   },
 
@@ -264,7 +268,8 @@ const Drop = {
     this.land = P.pos.clone().addScaledVector(fwd, dist); this.land.y = 0;
     this.camT = new THREE.Vector3();
     Sound.play('whoosh');
-    const power = Game.power();
+    // stronger players throw deeper (about the same depth curve as before: +2 every level)
+    const power = 8 + Game.strength() * 2 / 3;
     this.depthTarget = Math.max(0.6, power / 5 * q * U.rand(0.85, 1.15));
     setTimeout(() => { this.el.meter.classList.remove('show'); this.el.meterText.style.color = ''; }, 450);
   },
@@ -407,6 +412,8 @@ const Drop = {
     this.el.gifts.innerHTML = '';
     this.giftTimes = [];
     for (let i = 0; i < this.giftsLeft; i++) this.giftTimes.push(U.rand(0.12, 0.8) * this.fallDur);
+    const tip = document.getElementById('fallTip');
+    if (tip) tip.textContent = ['No luck gifts in this dig… maybe next time!', '🎁 1 luck gift is hiding in this dig: tap it for 2x luck!', '🎁 2 luck gifts are hiding in this dig: tap them for 2x luck each!'][this.giftsLeft];
     this.giftTimes.sort((a, b) => a - b);
     this.egg.visible = false;
     this.dig = Dig.build(this.g, this.depthTarget, this.source === 'golden');
@@ -428,7 +435,8 @@ const Drop = {
     };
     b.addEventListener('pointerdown', take);
     this.el.gifts.appendChild(b);
-    setTimeout(() => { if (!b.classList.contains('taken')) { b.classList.add('missed'); setTimeout(() => b.remove(), 300); } }, 1700);
+    if (S.perks.gifts) b.classList.add('big');
+    setTimeout(() => { if (!b.classList.contains('taken')) { b.classList.add('missed'); setTimeout(() => b.remove(), 300); } }, S.perks.gifts ? 3400 : 1700);
   },
   updateFall(dt) {
     const k = Math.min(1, this.t / this.fallDur);
@@ -460,6 +468,7 @@ const Drop = {
   burst() {
     this.phase = 'reveal'; this.t = 0;
     const id = this.petId = Admin.roll(this.g, this.luck);
+    Net.sendHatch(id);
     const pet = PETS[id], R = RARITIES[pet.r];
     Sound.play('hatch', pet.r);
     Game.shake(0.4);

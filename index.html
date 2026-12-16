@@ -256,6 +256,38 @@ body.cine #colL, body.cine #colR, body.cine #bottom, body.cine #hint, body.cine 
 .admOpts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .admOpts .btn { padding: 6px 10px; font-size: 13px; }
 
+/* strength badge */
+.lvlBadge.str { width: auto; min-width: 74px; padding: 0 8px; background: linear-gradient(#ff8f5a, #e8344f); }
+.lvlBadge.str small { font-size: 10px; letter-spacing: .3px; }
+@media (max-width: 600px) { .lvlBadge.str { min-width: 60px; } .lvlBadge.str small { font-size: 8px; } }
+
+/* server status chip */
+#netChip { position: absolute; top: calc(70px + env(safe-area-inset-top)); left: calc(12px + var(--pad)); font-size: 12px; font-weight: 900; padding: 3px 9px; border-radius: 10px; background: rgba(20,24,40,.6); border: 2px solid rgba(255,255,255,.7); pointer-events: none; }
+#netChip.on { border-color: #7dff7a; }
+body.cine #netChip, body.pushing #netChip { display: none; }
+
+/* hold-to-use progress on the action button */
+#actBtn { position: relative; overflow: hidden; }
+#actBtn::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--p, 0%); background: rgba(125,255,122,.55); pointer-events: none; }
+
+/* pad upgrade menu */
+.padRow { display: flex; align-items: stretch; justify-content: center; gap: 10px; margin: 6px 0 12px; }
+.padCard { flex: 1; max-width: 230px; background: rgba(255,255,255,.08); border: 3px solid rgba(255,255,255,.35); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; position: relative; }
+.padCard.next { border-color: #7dff7a; background: rgba(125,255,122,.12); }
+.padCard b { font-size: 17px; } .padCard span { font-size: 12px; opacity: .9; }
+.padCard i { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 11px; font-weight: 900; background: #2f6bff; border: 2px solid #fff; border-radius: 8px; padding: 0 8px; }
+.padCard.next i { background: #2fb14a; }
+.padSw { width: 92px; height: 58px; border-radius: 10px; background: linear-gradient(135deg, var(--a) 60%, color-mix(in srgb, var(--a) 70%, #fff)); border: 6px solid var(--b); box-shadow: 0 4px 0 rgba(0,0,0,.3); }
+.padArrow { align-self: center; font-size: 28px; font-weight: 900; }
+.padBuy { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.btn.big { font-size: 20px; padding: 12px 26px; }
+.padTiers { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-top: 12px; }
+.padDot { width: 16px; height: 16px; border-radius: 5px; background: rgba(255,255,255,.15); border: 2px solid rgba(255,255,255,.3); }
+.padDot.on { background: var(--a); border-color: #fff; }
+
+/* gift magnet: bigger gifts */
+.gift.big { width: 124px; height: 124px; font-size: 60px; }
+
 </style>
 </head>
 <body>
@@ -265,7 +297,7 @@ body.cine #colL, body.cine #colR, body.cine #bottom, body.cine #hint, body.cine 
 
 <div id="hud">
   <div id="playerBox">
-    <div class="lvlBadge"><small>LEVEL</small><b id="lvlNum">1</b></div>
+    <div class="lvlBadge str"><small>💪 STRENGTH</small><b id="lvlNum">3</b></div>
     <div class="xpWrap">
       <div class="xpBar"><div id="xpFill"></div><div id="xpText">0 / 12 XP</div></div>
       <div id="powerText"></div>
@@ -273,6 +305,7 @@ body.cine #colL, body.cine #colR, body.cine #bottom, body.cine #hint, body.cine 
   </div>
   <div id="moneyBox"><div id="moneyText">$0</div><div id="incomeText">+$0/s</div></div>
   <div id="boosts"></div>
+  <div id="netChip" class="off">⚪ Offline</div>
   <div id="hint"></div>
   <div id="toasts"></div>
 
@@ -284,7 +317,6 @@ body.cine #colL, body.cine #colR, body.cine #bottom, body.cine #hint, body.cine 
   </div>
   <div class="col" id="colR">
     <button class="hudBtn b-pink" id="btnShop">🛒<span>SHOP</span></button>
-    <button class="hudBtn b-blue" id="btnUpgrades">💪<span>UPGRADES</span></button>
     <button class="hudBtn b-gold" id="btnBoard">🏆<span>LEADERS</span></button>
     <button class="hudBtn b-gray" id="btnSettings">⚙️<span>SETTINGS</span></button>
   </div>
@@ -323,7 +355,7 @@ body.cine #colL, body.cine #colR, body.cine #bottom, body.cine #hint, body.cine 
   <div class="fallTop"><div id="fallDepth">0.00 m</div><div id="fallLayer">Garden Soil</div></div>
   <div id="fallGifts"></div>
   <div id="fallLuck">+1.0x LUCK +</div>
-  <div class="fallTip">Tap the gifts for 2x luck!</div>
+  <div class="fallTip" id="fallTip">Tap the gifts for 2x luck!</div>
 </div>
 
 <div id="reveal">
@@ -362,6 +394,10 @@ const CONFIG = {
   // Leave empty to use the built-in local leaderboard.
   // Set to your backend base URL (see README "Online leaderboard") to go online.
   LEADERBOARD_API_URL: '',
+  // Multiplayer game server (tools/server.mjs). The same server also hosts the online leaderboard.
+  // Override for testing with ?server=http://localhost:8787 at the end of the game link.
+  SERVER_URL: 'https://pushup-gardens-spaghetti.onrender.com',
+  MAX_PLAYERS: 6,               // one player per plot
   AUTOSAVE_SECONDS: 5,
   OFFLINE_EARN_RATE: 0.25,      // share of $/s earned while the game is closed
   OFFLINE_MAX_HOURS: 2,
@@ -424,7 +460,7 @@ const GARDENS = [
     layers: [['Moon Dust', '#9a92c0'], ['Meteorite', '#4a3f6a'], ['Nebula Clay', '#b14dff'], ['Dark Matter', '#140c2a'], ['Singularity', '#ffffff']] },
 ];
 // Price of one DROP (dig) in each garden. Starter garden is free.
-GARDENS.forEach((g, i) => { g.dropCost = i === 0 ? 0 : Math.round(12 * g.mult); g.eggPrice = Math.round(25 * g.mult); g.harvest = Math.round(12 * g.mult); g.growSec = 18 + i * 4; });
+// Drops are free: you can't buy eggs. Your egg levels up as you level up (see eggLevel()).
 
 /* ---------------- Pets (50) ----------------
    t: body type  quad | hopper | blob | bird | bug | fish | golem | fruit
@@ -526,6 +562,30 @@ const EXERCISES = [
   { n: 'Cosmic One-Finger',    pose: 'cosmic',    level: 70, price: 1500000000, xp: 28657, cash: 10946, speed: 1.8 },
 ];
 
+/* ---------------- Push-up pads (20 tiers per garden) ----------------
+   Upgrading changes the PAD of that garden's push-up area (not your push-up style).
+   Bought at the glowing button next to the pad: stand on it and hold E.            */
+const PADS = [
+  ['Yoga Mat', 0x5fb8ff, 0x2f3140], ['Foam Pad', 0x7dff7a, 0x2f3140], ['Rubber Pad', 0x3a3d4a, 0xff7a3d], ['Wooden Deck', 0xb9824a, 0x6b4423],
+  ['Stone Slab', 0x9aa0ab, 0x5a5f6a], ['Iron Plate', 0x8a96a8, 0x3a4150], ['Bronze Pad', 0xcd7f32, 0x6b3f16], ['Silver Pad', 0xd8e0ea, 0x7a8696],
+  ['Gold Pad', 0xffd23f, 0xb07a00], ['Platinum Pad', 0xe8f4ff, 0x8fb8d8], ['Emerald Pad', 0x2fd18b, 0x0f6b45], ['Ruby Pad', 0xff3d6e, 0x7a0f2a],
+  ['Sapphire Pad', 0x2f6bff, 0x0f2a7a], ['Diamond Pad', 0xbffcff, 0x5fb8ff], ['Obsidian Pad', 0x2a1f3a, 0xb15cff], ['Lava Pad', 0xff5a1f, 0x3a1a10],
+  ['Crystal Pad', 0xd77bff, 0x7ff6ff], ['Galaxy Pad', 0x3a1f7a, 0xff7af6], ['Rainbow Pad', 0xffffff, 0xff7af6], ['Cosmic Pad', 0x140c2a, 0x7ff6ff],
+].map(([n, top, base], i) => ({ n, top, base, xp: EXERCISES[i].xp, cash: EXERCISES[i].cash, price: EXERCISES[i].price, glow: i >= 9 }));
+// price of a pad tier in a garden (later gardens give more XP, so their pads cost more)
+function padPrice(tier, gi) { return Math.round(PADS[tier].price * Math.pow(GARDENS[gi].xpMult, 1.6)); }
+
+/* ---------------- Egg levels ----------------
+   Eggs can't be bought. Your egg levels up every 3 player levels: more luck and a fancier shell. */
+const EGG_STYLES = [
+  ['Plain', 0xfff6e6, null], ['Mint', 0xc8ffe0, 0x2fb14a], ['Sky', 0xcfe8ff, 0x2f6bff], ['Lilac', 0xe8d6ff, 0x9b5cff],
+  ['Rose', 0xffd6e4, 0xff3d6e], ['Sunny', 0xfff0a0, 0xff9d00], ['Ocean', 0x9fe8ff, 0x0f6b9a], ['Ember', 0xffb38a, 0xc0281a],
+  ['Golden', 0xffd23f, 0xffffff], ['Diamond', 0xe8fdff, 0x5fd8ff], ['Galaxy', 0x2b1b5a, 0xff7af6], ['Rainbow', 0xffffff, 'rainbow'],
+];
+function eggLevel(level) { return 1 + Math.floor((level - 1) / 3); }
+function eggLuck(lvl) { return 1 + (lvl - 1) * 0.12; }
+function eggStyle(lvl) { return EGG_STYLES[Math.min(EGG_STYLES.length - 1, Math.floor((lvl - 1) / 2))]; }
+
 /* ---------------- Shop ---------------- */
 const SHOP = {
   slots: [ { slots: 4, price: 1500 }, { slots: 5, price: 40000 }, { slots: 6, price: 1500000 }, { slots: 7, price: 60000000 }, { slots: 8, price: 900000000 } ],
@@ -537,8 +597,8 @@ const SHOP = {
   perks: [
     { id: 'speed',    name: 'Speed Sneakers',  desc: '+35% walking speed (permanent)',            icon: '👟', price: 2500 },
     { id: 'autorep',  name: 'Auto Push-ups',   desc: 'Push-ups repeat automatically at a station', icon: '🤖', price: 12000 },
-    { id: 'autoharv', name: 'Sprinkler Kit',   desc: 'Crops in unlocked gardens harvest themselves', icon: '💦', price: 250000 },
-    { id: 'gifts',    name: 'Gift Magnet',     desc: '+1 extra luck gift during every drop',      icon: '🎁', price: 90000 },
+    { id: 'treats',   name: 'Pet Treats',      desc: 'Equipped pets earn +25% money',             icon: '🍖', price: 250000 },
+    { id: 'gifts',    name: 'Gift Magnet',     desc: 'Luck gifts are bigger and stay twice as long', icon: '🎁', price: 90000 },
     { id: 'jump',     name: 'Spring Boots',    desc: 'Jump 50% higher (permanent)',               icon: '🦘', price: 800 },
   ],
 };
@@ -547,7 +607,8 @@ function boostPrice(b, bestGarden) { return Math.round(b.base * GARDENS[bestGard
 
 /* ---------------- Levels ---------------- */
 function xpForLevel(l) { return Math.round(12 * Math.pow(l, 1.65)); }
-function powerForLevel(l) { return 10 + (l - 1) * 2; }
+// Strength: you get 3 strength every level
+function strengthForLevel(l) { return l * 3; }
 
 /* ---------------- Leaderboard bots (local board) ---------------- */
 const BOT_NAMES = ['SproutSlayer', 'PushUpPanda', 'MangoMuncher', 'TurboTurnip', 'GardenGoblin', 'CloverKing', 'RepRaptor',
@@ -681,7 +742,7 @@ const Save = {
       gardens: [0], lastGarden: 0,
       pets: [], equipped: [], discovered: {}, slots: CONFIG.START_SLOTS,
       perks: {}, boosts: { xp: 0, luck: 0, money: 0 },
-      plots: {}, reps: 0, hatches: 0, drops: 0, bestDepth: 0,
+      pads: {}, reps: 0, hatches: 0, drops: 0, bestDepth: 0,
       settings: { sound: true, music: true, shadows: true, quality: (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) ? 'medium' : 'high', sens: 1, invertY: false },
       createdAt: Date.now(), lastSave: Date.now(), tutorial: 0,
       pos: null, owner: false, admin: null,
@@ -738,19 +799,21 @@ const LocalProvider = {
 };
 const RemoteProvider = {
   async submit(me) {
-    await fetch(CONFIG.LEADERBOARD_API_URL.replace(/\/$/, '') + '/scores', {
+    await fetch(Leaderboard.base() + '/scores', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(me),
     });
   },
   async fetch(cat, me) {
-    const r = await fetch(CONFIG.LEADERBOARD_API_URL.replace(/\/$/, '') + '/scores?cat=' + encodeURIComponent(cat));
+    const r = await fetch(Leaderboard.base() + '/scores?cat=' + encodeURIComponent(cat));
     const rows = (await r.json()).filter(x => x.id !== me.id && x.name !== me.name);
     rows.push(me);
     return rows.sort((a, b) => b[cat] - a[cat]);
   },
 };
 const Leaderboard = {
-  provider() { return CONFIG.LEADERBOARD_API_URL ? RemoteProvider : LocalProvider; },
+  // the game server also hosts the online leaderboard; offline we use the local one with rivals
+  base() { return (CONFIG.LEADERBOARD_API_URL || (typeof Net !== 'undefined' && Net.online ? Net.httpBase : '')).replace(/\/$/, ''); },
+  provider() { return this.base() ? RemoteProvider : LocalProvider; },
   async submit(me) { try { await this.provider().submit(me); } catch (e) { /* offline: ignore */ } },
   async fetch(cat, me) {
     try { return await this.provider().fetch(cat, me); }
@@ -1012,7 +1075,7 @@ class Placer {
 const LAYOUT = {
   R: 26,
   station: [-11, 7.5], drop: [11, 7.5], pen: [11.5, -9, 6],
-  plotX: [-16, -11, -6], plotZ: [-6, -11], plotSize: 4, cropSpots: [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]],
+  plotX: [-16, -11, -6], plotZ: [-6, -11], plotSize: 4, padBtn: [-11, 12.6],
   treeAngles: [30, 50, 70, 110, 130, 150, 210, 230, 250, 290, 310, 330], treeRadius: 23,
   lamps: [[-3.4, 11], [3.4, 11], [-3.4, 18], [3.4, 18], [-16, 2.9], [16, 2.9]],
   beds: [[-17, 11], [17, 11]],
@@ -1021,6 +1084,9 @@ const LAYOUT = {
   back: [0, -19.5],
   centerR: 6.5,
 };
+
+// colour of each player plot (and of that player's shirt)
+const PLOT_COLORS = [0x2f7dff, 0xff4d6d, 0x2fb14a, 0xffb000, 0xb15cff, 0x18c2c9];
 
 /* Theme = only the look. Slots come from LAYOUT. */
 const THEMES = {
@@ -1102,6 +1168,34 @@ const World = {
     if (Math.abs(r - this.ratio) > 0.01) { this.ratio = r; this.renderer.setPixelRatio(r); }
   },
 
+  /* ---------- player plots and pads ---------- */
+  // name: player name on plot k (null = empty); you: true for your own plot
+  setPlotName(k, name, you) {
+    const key = (name || '') + (you ? '*' : '');
+    this.gardens.forEach(g => {
+      const pl = g.plots[k]; if (!pl || pl.name === key) return; pl.name = key;
+      this.drawSprite(pl.label, name ? [{ t: (you ? '⭐ ' : '') + name, size: 50, c: you ? '#ffe14d' : '#ffffff' }] : [{ t: 'Empty plot', size: 44, c: '#cfd6e6' }]);
+    });
+  },
+  setPad(gi, tier) {
+    const g = this.gardens[gi], st = g.station, P = PADS[tier];
+    if (st.tier === tier) return; st.tier = tier;
+    st.padTop.material.color.setHex(P.top); st.padBase.material.color.setHex(P.base);
+    st.padTop.material.metalness = tier >= 6 ? 0.45 : 0; st.padTop.material.roughness = tier >= 6 ? 0.28 : 0.6;
+    st.padTop.material.emissive.setHex(P.glow ? P.top : 0); st.padTop.material.emissiveIntensity = P.glow ? 0.25 : 0;
+    st.padRim.visible = P.glow; st.padRim.material.color.setHex(P.base); st.padRim.material.emissive.setHex(P.base);
+    this.drawSprite(st.label, [{ t: '💪 ' + P.n.toUpperCase(), c: '#ffe14d' }, { t: `+${U.num(Math.round(P.xp * GARDENS[gi].xpMult))} XP per rep`, size: 38, c: '#7ff6ff' }]);
+  },
+  // state: 'buy' (can afford), 'poor', 'max'
+  setPadButton(gi, tier, state) {
+    const b = this.gardens[gi].padBtn, key = tier + state;
+    if (b.key === key) return; b.key = key;
+    const col = state === 'max' ? 0xffd23f : state === 'buy' ? 0x5fe06a : 0xff5a5a;
+    b.top.material.color.setHex(col); b.top.material.emissive.setHex(col); b.ring.material.color.setHex(col);
+    if (state === 'max') this.drawSprite(b.label, [{ t: '⭐ MAX PAD', c: '#ffe14d' }, { t: PADS[tier].n, size: 40 }]);
+    else this.drawSprite(b.label, [{ t: '⬆ ' + PADS[tier + 1].n, size: 40 }, { t: U.money(padPrice(tier + 1, gi)), size: 54, c: state === 'buy' ? '#7dff7a' : '#ff8f8f' }]);
+  },
+
   /* ---------- helpers ---------- */
   mesh(geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, parent) {
     const m = new THREE.Mesh(typeof geo === 'string' ? GEO[geo] : geo, typeof mat === 'number' ? MAT.solid(mat) : mat);
@@ -1136,7 +1230,7 @@ const World = {
       x.font = `900 ${size}px "Trebuchet MS", "Arial Rounded MT Bold", Arial, sans-serif`;
       x.lineWidth = 8; x.strokeStyle = 'rgba(0,0,0,0.6)'; x.lineJoin = 'round';
       const y = c.height * (i + 0.5) / n + (n === 1 ? 2 : 0);
-      x.strokeText(ln.t, c.width / 2, y); x.fillStyle = ln.c || '#fff'; x.fillText(ln.t, c.width / 2, y);
+      x.strokeText(ln.t, c.width / 2, y, c.width - 40); x.fillStyle = ln.c || "#fff"; x.fillText(ln.t, c.width / 2, y, c.width - 40);
     });
     sp.userData.tex.needsUpdate = true;
   },
@@ -1540,8 +1634,10 @@ const World = {
     // ---- push-up station (same in every garden) ----
     const sp = L(LAYOUT.station[0], LAYOUT.station[1]);
     const st = new THREE.Group(); st.position.copy(sp); st.rotation.y = ang + Math.PI / 2; this.scene.add(st);
-    this.mesh(rbKey(4.4, 0.24, 6.2, 0.1, 2), 0x2f3140, 0, 0.18, 0, 1, 1, 1, st);
-    this.mesh(rbKey(3.7, 0.06, 5.5, 0.03, 1), MAT.solid(G.accent, { roughness: 0.6 }), 0, 0.31, 0, 1, 1, 1, st);
+    const padBase = this.mesh(rbKey(4.4, 0.24, 6.2, 0.1, 2), new THREE.MeshStandardMaterial({ color: 0x2f3140, roughness: 0.7 }), 0, 0.18, 0, 1, 1, 1, st);
+    const padTop = this.mesh(rbKey(3.7, 0.06, 5.5, 0.03, 1), new THREE.MeshStandardMaterial({ color: G.accent, roughness: 0.6 }), 0, 0.31, 0, 1, 1, 1, st);
+    const padRim = this.mesh(new THREE.TorusGeometry(1, 0.06, 6, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 0 }), 0, 0.34, 0, 2.65, 3.85, 1, st);
+    padRim.rotation.set(Math.PI / 2, 0, Math.PI / 4); padRim.visible = false; padRim.castShadow = false;
     this.mesh(rbKey(3.7, 0.02, 0.14, 0.01, 1), 0xffffff, 0, 0.35, 0, 1, 1, 1, st);
     [[-1.7, 2.7], [1.7, 2.7]].forEach(([px, pz]) => {
       const kb = this.mesh('sphere', MAT.solid(0x1d1d25, { roughness: 0.35, metalness: 0.4 }), px, 0.62, pz, 0.62, 0.58, 0.62, st);
@@ -1550,13 +1646,25 @@ const World = {
     const sign = this.board('PUSH-UPS', `${G.xpMult}x XP`, 0x3d9bff, 2.6, 1.0);
     sign.position.set(0, 1.6, -3.4); st.add(sign);
     this.mesh('cyl', 0x4a4a58, -0.9, 0.7, -3.45, 0.12, 1.4, 0.12, st); this.mesh('cyl', 0x4a4a58, 0.9, 0.7, -3.45, 0.12, 1.4, 0.12, st);
-    const stLabel = this.textSprite([{ t: '💪 PUSH-UPS', c: '#ffe14d' }, { t: `${G.xpMult}x XP`, size: 40, c: '#7ff6ff' }], { w: 420, h: 150, scale: 4.2 });
+    const stLabel = this.textSprite([{ t: '💪 PUSH-UPS', c: '#ffe14d' }, { t: `${G.xpMult}x XP`, size: 40, c: '#7ff6ff' }], { w: 460, h: 150, scale: 4.4 });
     stLabel.position.set(sp.x, 5.2, sp.z); this.scene.add(stLabel);
     this.animated.push(t => { stLabel.position.y = 5.2 + Math.sin(t * 2 + i) * 0.2; });
     const ringMark = new THREE.Mesh(new THREE.RingGeometry(3.6, 3.95, 48), new THREE.MeshBasicMaterial({ color: G.accent, transparent: true, opacity: 0.6, side: THREE.DoubleSide, toneMapped: false }));
     ringMark.rotation.x = -Math.PI / 2; ringMark.position.set(sp.x, 0.13, sp.z); this.scene.add(ringMark);
     this.animated.push(t => { ringMark.material.opacity = 0.35 + Math.sin(t * 3) * 0.25; });
-    g.station = { pos: sp, yaw: ang + Math.PI / 2, group: st, label: stLabel };
+    g.station = { pos: sp, yaw: ang + Math.PI / 2, group: st, label: stLabel, padBase, padTop, padRim, tier: -1 };
+    this.animated.push(t => { if (g.station.tier === 18) padTop.material.color.setHSL((t * 0.15) % 1, 0.8, 0.62); if (padRim.visible) padRim.material.emissiveIntensity = 0.6 + Math.sin(t * 3 + i) * 0.3; });
+
+    // ---- pad upgrade button: stand on it and hold E ----
+    const bp = L(LAYOUT.padBtn[0], LAYOUT.padBtn[1]);
+    Batch.add('cyl', bp.x, 0.12, bp.z, 2.3, 0.24, 2.3, 0, 0x2f3140, 'stone');
+    const btnTop = this.mesh(new THREE.CylinderGeometry(0.85, 0.92, 0.22, 32), new THREE.MeshStandardMaterial({ color: 0x5fe06a, roughness: 0.35, emissive: 0x5fe06a, emissiveIntensity: 0.25 }), bp.x, 0.33, bp.z);
+    const btnRing = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.4, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, toneMapped: false }));
+    btnRing.rotation.x = -Math.PI / 2; btnRing.position.set(bp.x, 0.26, bp.z); this.scene.add(btnRing);
+    const btnLabel = this.textSprite([{ t: 'Upgrade pad' }, { t: '$0', size: 46 }], { w: 400, h: 150, scale: 3.4 });
+    btnLabel.position.set(bp.x, 2.6, bp.z); btnLabel.userData.far = 70; this.scene.add(btnLabel);
+    this.animated.push(t => { btnLabel.position.y = 2.6 + Math.sin(t * 2.4 + i) * 0.15; btnRing.material.opacity = 0.3 + Math.sin(t * 4) * 0.2; });
+    g.padBtn = { pos: bp, top: btnTop, ring: btnRing, label: btnLabel, key: '' };
     g.station.bench = this.mesh(rbKey(1, 1, 1, 0.12, 1), MAT.get('wood').clone(), 0, 0.35, 0, 1.6, 0.7, 0.9, st);
     g.station.bench.material.color.set(0x9c6b3a); g.station.bench.visible = false;
 
@@ -1569,31 +1677,28 @@ const World = {
     const dropRing = new THREE.Mesh(new THREE.RingGeometry(2.0, 2.4, 40), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.6, side: THREE.DoubleSide, toneMapped: false }));
     dropRing.rotation.x = -Math.PI / 2; dropRing.position.set(dp.x, 0.17, dp.z); this.scene.add(dropRing);
     this.animated.push(t => { const s = 1 + (t * 0.6 % 1) * 0.35; dropRing.scale.set(s, s, s); dropRing.material.opacity = 0.7 * (1 - (t * 0.6 % 1)); });
-    const dropLabel = this.textSprite([{ t: '🥚 DROP ZONE', c: '#ffb92e' }, { t: G.dropCost ? 'Drop: ' + U.money(G.dropCost) : 'Drop: FREE', size: 38 }], { w: 420, h: 150, scale: 4.2 });
+    const dropLabel = this.textSprite([{ t: '🥚 DROP ZONE', c: '#ffb92e' }, { t: 'FREE drops!', size: 38 }], { w: 420, h: 150, scale: 4.2 });
     dropLabel.position.set(dp.x, 4.4, dp.z); this.scene.add(dropLabel);
     this.animated.push(t => { dropLabel.position.y = 4.4 + Math.sin(t * 2 + i + 1) * 0.2; });
     g.drop = { pos: dp };
 
-    // ---- 6 identical crop plots ----
-    const crops = new THREE.InstancedMesh(GEO.sphereLo, MAT.solid(0xffffff, { roughness: 0.4 }), 24);
-    const stems = new THREE.InstancedMesh(GEO.cone6, MAT.solid(0x3fae3f, { roughness: 0.7 }), 24);
-    crops.castShadow = true; stems.castShadow = true;
-    crops.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(24 * 3), 3);
-    this.scene.add(crops); this.scene.add(stems);
-    g.crops = crops; g.stems = stems;
+    // ---- 6 player plots: every player in a server spawns on their own plot, with their name above it ----
     const S2 = LAYOUT.plotSize;
     let k = 0;
     LAYOUT.plotZ.forEach(lz => LAYOUT.plotX.forEach(lx => {
-      const p = L(lx, lz);
-      Batch.add(rbKey(S2 - 0.3, 0.3, S2 - 0.3, 0.1, 1), p.x, 0.2, p.z, 1, 1, 1, ang, 0x6b4423, 'soil');
-      [[0, S2 / 2], [0, -S2 / 2]].forEach(([ox, oz]) => { const q = L(lx + ox, lz + oz); Batch.add(rbKey(S2 + 0.3, 0.4, 0.3, 0.1, 1), q.x, 0.24, q.z, 1, 1, 1, ang, G.fence, 'wood'); });
-      [[S2 / 2, 0], [-S2 / 2, 0]].forEach(([ox, oz]) => { const q = L(lx + ox, lz + oz); Batch.add(rbKey(0.3, 0.4, S2 - 0.3, 0.1, 1), q.x, 0.24, q.z, 1, 1, 1, ang, G.fence, 'wood'); });
-      const spots = LAYOUT.cropSpots.map(([sx, sz]) => L(lx + sx, lz + sz, 0.35));
-      g.plots.push({ pos: p, spots, k: k++ });
+      const p = L(lx, lz), col = PLOT_COLORS[k];
+      Batch.add(rbKey(S2, 0.3, S2, 0.12, 1), p.x, 0.15, p.z, 1, 1, 1, ang, G.path, 'stone');
+      Batch.add(rbKey(S2 - 0.7, 0.08, S2 - 0.7, 0.04, 1), p.x, 0.32, p.z, 1, 1, 1, ang, col, 'shiny');
+      Batch.add('cyl', p.x, 0.37, p.z, 1.3, 0.04, 1.3, 0, 0xffffff, 'shiny');
+      [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([ox, oz]) => {
+        const q = L(lx + ox * (S2 / 2 - 0.25), lz + oz * (S2 / 2 - 0.25));
+        Batch.add(rbKey(0.32, 0.9, 0.32, 0.08, 1), q.x, 0.6, q.z, 1, 1, 1, ang, G.fence, 'wood');
+        Batch.add('sphereLo', q.x, 1.12, q.z, 0.38, 0.38, 0.38, 0, col, 'shiny');
+      });
+      const label = this.textSprite([{ t: 'Empty plot', size: 44, c: '#cfd6e6' }], { w: 420, h: 110, scale: 3.4, bgTop: 'rgba(30,36,60,0.75)', bgBot: 'rgba(20,24,40,0.75)' });
+      label.position.set(p.x, 3.4, p.z); label.userData.far = 60; this.scene.add(label);
+      g.plots.push({ pos: p, k: k++, label, name: null });
     }));
-    const plotLabel = this.textSprite([{ t: G.cropName }], { w: 512, h: 96, scale: 4.4 });
-    const pl = L(-11, -8.5, 3.2); plotLabel.position.copy(pl); this.scene.add(plotLabel);
-    g.plotLabel = plotLabel;
 
     // ---- pet pen ----
     const pp = L(LAYOUT.pen[0], LAYOUT.pen[1]), PR = LAYOUT.pen[2];
@@ -1798,8 +1903,9 @@ const World = {
       for (const sp of this.labels) {
         if (!sp.parent) continue;
         sp.getWorldPosition(v);
-        const d = v.distanceTo(cp) / Math.max(1, sp.scale.x * 0.6);
+        const dist = v.distanceTo(cp), d = dist / Math.max(1, sp.scale.x * 0.6);
         sp.material.opacity = U.clamp((d - 0.5) * 1.5, 0, 1);
+        if (sp.userData.far) sp.visible = dist < sp.userData.far;   // small signs far away are not worth a draw call
       }
     }
   },
@@ -2257,19 +2363,25 @@ class Character {
         break;
       }
       case 'hindu': {
-        // pike -> swoop low -> upward dog -> back
+        // downward dog (hips high) -> swoop the chest low between the hands -> upward dog (chest up, hips low) -> back.
+        // Hands and feet stay planted; every key keeps hips within leg reach and shoulders within arm reach.
+        const HZ = 0.62, FZ = -1.2;
         const keys = [
-          { hy: 1.0, hz: -0.6, sy: 0.75, hd: -0.2 },   // pike
-          { hy: 0.55, hz: -0.1, sy: 0.4, hd: -0.9 },   // swoop
-          { hy: 0.38, hz: 0.05, sy: 1.0, hd: -1.5 },   // up-dog
-          { hy: 1.0, hz: -0.6, sy: 0.75, hd: -0.2 },
+          { hy: 0.94, hz: -0.85, a: 2.06, hd: 0.25 },  // downward dog: torso points down toward the hands
+          { hy: 0.55, hz: -0.45, a: 1.88, hd: -0.5 },  // swoop: chest skims the floor
+          { hy: 0.36, hz: -0.4, a: 0.98, hd: -0.95 },  // upward dog: arms straight, chest up, looking ahead
         ];
-        const f = phase * 3, i0 = Math.min(2, Math.floor(f)), k = U.ease(f - i0);
-        const A = keys[i0], B = keys[i0 + 1];
-        const hy = U.lerp(A.hy, B.hy, k), hz = U.lerp(A.hz, B.hz, k), sy = U.lerp(A.sy, B.sy, k);
-        const dy = U.clamp((sy - hy) / 0.9, -0.99, 0.99), dz = Math.sqrt(1 - dy * dy);
-        const sz = hz + dz * 0.9;
-        P = { hip: V(0, hy, hz), pitch: Math.atan2(dz, dy), handL: V(0.62, 0.1, sz + 0.05), handR: V(-0.62, 0.1, sz + 0.05), footL: V(0.22, 0.1, -1.1), footR: V(-0.22, 0.1, -1.1), head: U.lerp(A.hd, B.hd, k) };
+        // timing: 0-0.4 dog->swoop, 0.4-0.65 swoop->up-dog, 0.65-1 up-dog->dog
+        let A, B, k;
+        if (phase < 0.4) { A = keys[0]; B = keys[1]; k = phase / 0.4; }
+        else if (phase < 0.65) { A = keys[1]; B = keys[2]; k = (phase - 0.4) / 0.25; }
+        else { A = keys[2]; B = keys[0]; k = (phase - 0.65) / 0.35; }
+        k = k * k * (3 - 2 * k);
+        const hy = U.lerp(A.hy, B.hy, k), hz = U.lerp(A.hz, B.hz, k), a = U.lerp(A.a, B.a, k);
+        const sy = hy + Math.cos(a) * 0.9, sz = hz + Math.sin(a) * 0.9;
+        P = { hip: V(0, hy, hz), pitch: a, handL: V(0.6, 0.1, HZ), handR: V(-0.6, 0.1, HZ), footL: V(0.24, 0.1, FZ), footR: V(-0.24, 0.1, FZ),
+          elbowL: V(1, -0.2, -0.8), elbowR: V(-1, -0.2, -0.8), head: U.lerp(A.hd, B.hd, k) };
+        void sy; void sz;
         break;
       }
       case 'superman': {
@@ -2988,9 +3100,12 @@ const FX = {
   },
 };
 
-function makeEgg(gIndex, golden) {
-  const G = GARDENS[gIndex];
-  const base = golden ? 0xffd23f : 0xfff6e6, spot = golden ? 0xffffff : G.accent;
+// lvl: egg level (grows with the player's level and changes the shell)
+function makeEgg(gIndex, golden, lvl = 1) {
+  const G = GARDENS[gIndex], st = eggStyle(lvl);
+  const rainbow = !golden && st[2] === 'rainbow';
+  const base = golden ? 0xffd23f : st[1], spot = golden ? 0xffffff : rainbow ? 0xffffff : (st[2] === null ? G.accent : st[2]);
+  if (!golden && lvl >= 17) golden = 'shine';
   const g = new THREE.Group();
   const shellMat = new THREE.MeshStandardMaterial({ color: base, roughness: golden ? 0.22 : 0.38, metalness: golden ? 0.55 : 0, emissive: golden ? 0x553300 : 0x000000 });
   const shell = new THREE.Mesh(GEO.egg, shellMat); shell.scale.set(1.2, 1, 1.2); shell.castShadow = true; g.add(shell);
@@ -3005,11 +3120,12 @@ function makeEgg(gIndex, golden) {
   };
   [[0.9, 0, 0.26], [1.0, 1.9, 0.22], [0.85, 3.8, 0.24], [2.3, 1.0, 0.2], [2.25, 3.0, 0.22], [2.4, 5.0, 0.18], [1.1, 5.4, 0.16], [2.6, 0.2, 0.14]].forEach(([a, phi, s]) => put(a, phi, s, s * 0.85, 0.06));
   for (let k = 0; k < 18; k++) put(1.62 + (k % 2 ? 0.16 : -0.16), k / 18 * Math.PI * 2, 0.11, 0.11, 0.05);
+  if (rainbow) parts.forEach((pt, k) => { pt.c = new THREE.Color().setHSL(k / parts.length, 0.9, 0.6).getHex(); });
   const deco = new THREE.Mesh(PetFactory.merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: golden ? 0.3 : 0 }));
   deco.castShadow = true; g.add(deco);
   const band = new THREE.Mesh(new THREE.TorusGeometry(prof(1.62).r, 0.035, 8, 40), new THREE.MeshStandardMaterial({ color: spot, roughness: 0.4 }));
   band.rotation.x = Math.PI / 2; band.position.y = prof(1.62).y; g.add(band);
-  if (golden) { const glow = FX.sprite(TEX.soft, 0xffd23f, true); glow.scale.setScalar(2.6); glow.position.y = 0.62; glow.material.opacity = 0.45; g.add(glow); }
+  if (golden) { const glow = FX.sprite(TEX.soft, golden === 'shine' ? spot === 0xffffff ? 0xff9ff3 : spot : 0xffd23f, true); glow.scale.setScalar(2.6); glow.position.y = 0.62; glow.material.opacity = 0.45; g.add(glow); }
   g.userData.mesh = shell;
   return g;
 }
@@ -3080,7 +3196,7 @@ const Dig = {
     const pm = new THREE.PointsMaterial({ map: TEX.soft, color: 0xffe9c8, size: 0.14, transparent: true, depthWrite: false, opacity: 0.8 });
     scene.add(new THREE.Points(pg, pm)); own.push(pg, pm);
     // the egg, with a soft glow under it
-    const egg = makeEgg(gi, golden); egg.scale.setScalar(0.9); scene.add(egg);
+    const egg = makeEgg(gi, golden, Game.eggLevel()); egg.scale.setScalar(0.9); scene.add(egg);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, color: golden ? 0xffd23f : G.accent, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     glow.scale.setScalar(2.2); scene.add(glow); own.push(glow.material);
     const cam = new THREE.PerspectiveCamera(72, 1, 0.1, 40);
@@ -3136,11 +3252,13 @@ const Drop = {
   start(gIndex, source = 'drop') {
     if (this.active) return;
     this.active = true; this.g = gIndex; this.source = source; this.t = 0;
-    this.gifts = 1; this.giftsTaken = 0; this.giftsLeft = 2 + (S.perks.gifts ? 1 : 0);
+    // luck gifts are not guaranteed: 25% none, 50% one, 25% two
+    const r = Math.random();
+    this.gifts = 1; this.giftsTaken = 0; this.giftsLeft = r < 0.25 ? 0 : r < 0.75 ? 1 : 2;
     Game.setCinematic(true);
     Game.char.root.position.copy(Game.player.pos);
     Game.char.root.rotation.y = Game.player.yaw;
-    this.egg = makeEgg(gIndex, source === 'golden');
+    this.egg = makeEgg(gIndex, source === 'golden', Game.eggLevel());
     Game.scene.add(this.egg);
     if (source === 'drop') {
       this.phase = 'meter';
@@ -3149,7 +3267,7 @@ const Drop = {
       this.el.zone.style.left = (this.zoneStart * 100) + '%'; this.el.zone.style.width = (this.zoneW * 100) + '%';
       this.el.meter.classList.add('show');
       this.el.meterText.textContent = 'TAP TO DROP!';
-      this.el.meterInfo.textContent = `${GARDENS[gIndex].name} • Power ${Game.power()}`;
+      this.el.meterInfo.textContent = `💪 ${U.num(Game.strength())} Strength • 🥚 Egg Lv ${Game.eggLevel()}`;
       this.meterSpeed = 1.15 + Math.random() * 0.25;
     } else {
       this.phase = 'hatch'; this.t = 0;
@@ -3161,8 +3279,6 @@ const Drop = {
   cancel() {
     if (this.phase !== 'meter') return;
     this.el.meter.classList.remove('show');
-    // refund the drop cost
-    if (GARDENS[this.g].dropCost) Game.addMoney(GARDENS[this.g].dropCost, false);
     this.cleanup();
   },
 
@@ -3186,7 +3302,8 @@ const Drop = {
     this.land = P.pos.clone().addScaledVector(fwd, dist); this.land.y = 0;
     this.camT = new THREE.Vector3();
     Sound.play('whoosh');
-    const power = Game.power();
+    // stronger players throw deeper (about the same depth curve as before: +2 every level)
+    const power = 8 + Game.strength() * 2 / 3;
     this.depthTarget = Math.max(0.6, power / 5 * q * U.rand(0.85, 1.15));
     setTimeout(() => { this.el.meter.classList.remove('show'); this.el.meterText.style.color = ''; }, 450);
   },
@@ -3329,6 +3446,8 @@ const Drop = {
     this.el.gifts.innerHTML = '';
     this.giftTimes = [];
     for (let i = 0; i < this.giftsLeft; i++) this.giftTimes.push(U.rand(0.12, 0.8) * this.fallDur);
+    const tip = document.getElementById('fallTip');
+    if (tip) tip.textContent = ['No luck gifts in this dig… maybe next time!', '🎁 1 luck gift is hiding in this dig: tap it for 2x luck!', '🎁 2 luck gifts are hiding in this dig: tap them for 2x luck each!'][this.giftsLeft];
     this.giftTimes.sort((a, b) => a - b);
     this.egg.visible = false;
     this.dig = Dig.build(this.g, this.depthTarget, this.source === 'golden');
@@ -3350,7 +3469,8 @@ const Drop = {
     };
     b.addEventListener('pointerdown', take);
     this.el.gifts.appendChild(b);
-    setTimeout(() => { if (!b.classList.contains('taken')) { b.classList.add('missed'); setTimeout(() => b.remove(), 300); } }, 1700);
+    if (S.perks.gifts) b.classList.add('big');
+    setTimeout(() => { if (!b.classList.contains('taken')) { b.classList.add('missed'); setTimeout(() => b.remove(), 300); } }, S.perks.gifts ? 3400 : 1700);
   },
   updateFall(dt) {
     const k = Math.min(1, this.t / this.fallDur);
@@ -3382,6 +3502,7 @@ const Drop = {
   burst() {
     this.phase = 'reveal'; this.t = 0;
     const id = this.petId = Admin.roll(this.g, this.luck);
+    Net.sendHatch(id);
     const pet = PETS[id], R = RARITIES[pet.r];
     Sound.play('hatch', pet.r);
     Game.shake(0.4);
@@ -3447,7 +3568,6 @@ const UI = {
     bind('btnDex', () => this.show('dex'));
     bind('btnGardens', () => this.show('gardens'));
     bind('btnShop', () => this.show('shop'));
-    bind('btnUpgrades', () => this.show('upgrades'));
     bind('btnBoard', () => this.show('leaderboard'));
     bind('btnSettings', () => this.show('settings'));
     bind('btnAdmin', () => this.show('admin'));
@@ -3455,6 +3575,8 @@ const UI = {
     $('modalWrap').addEventListener('pointerdown', e => { if (e.target === $('modalWrap')) this.close(); });
     $('dropBtn').addEventListener('click', e => { e.stopPropagation(); Sound.init(); Game.tryDrop(); });
     $('actBtn').addEventListener('click', e => { e.stopPropagation(); Sound.init(); Game.interact(); });
+    $('actBtn').addEventListener('pointerdown', e => { e.stopPropagation(); Input.actHeld = true; });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('actBtn').addEventListener(ev, () => { Input.actHeld = false; }));
     $('exitBtn').addEventListener('click', e => { e.stopPropagation(); Game.exitPushups(); });
     const push = $('pushBtn');
     push.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); Sound.init(); Game.pushInput(true); });
@@ -3466,15 +3588,16 @@ const UI = {
   /* ---------- HUD ---------- */
   updateHud() {
     const set = (id, v) => { if (this.hudCache[id] !== v) { this.hudCache[id] = v; $(id).textContent = v; } };
-    set('lvlNum', S.level);
+    set('lvlNum', U.num(Game.strength()));
     const need = xpForLevel(S.level);
-    set('xpText', `${U.num(S.xp)} / ${U.num(need)} XP`);
-    $('xpFill').style.width = Math.min(100, S.xp / need * 100) + '%';
-    set('powerText', `💪 Power ${Game.power()}  •  🍀 ${Game.luckMultiplier().toFixed(2)}x`);
+    set('xpText', `+3 💪 in ${U.num(Math.max(0, need - S.xp))} XP`);
+    const w = Math.min(100, S.xp / need * 100) + '%';
+    if (this.hudCache.xpw !== w) { this.hudCache.xpw = w; $('xpFill').style.width = w; }
+    set('powerText', `🥚 Egg Lv ${Game.eggLevel()}  •  🍀 ${Game.luckMultiplier().toFixed(2)}x`);
     set('moneyText', U.money(S.money));
     set('incomeText', '+' + U.money(Game.income() * (S.boosts.money > Date.now() ? 2 : 1)) + '/s');
     const g = Game.dropGarden();
-    set('dropSub', GARDENS[g].dropCost ? U.money(GARDENS[g].dropCost) : 'FREE');
+    set('dropSub', `EGG LV ${Game.eggLevel()}`); void g;
     // boost timers
     let html = '';
     const now = Date.now();
@@ -3495,7 +3618,7 @@ const UI = {
 
   levelUp(level, reward) {
     const el = $('levelUp');
-    el.innerHTML = `<div class="luTitle">LEVEL UP!</div><div class="luSub">Level ${level} • +2 Power • +${U.money(reward)}</div>`;
+    el.innerHTML = `<div class="luTitle">STRONGER!</div><div class="luSub">+3 💪 Strength (${U.num(strengthForLevel(level))}) • +${U.money(reward)}</div>`;
     el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
   },
 
@@ -3514,15 +3637,15 @@ const UI = {
     this.render();
   },
   close() { this.open = null; $('modalWrap').classList.remove('show'); this.selectedPet = null; },
-  defaultTab(name) { return { shop: 'eggs', leaderboard: 'level' }[name] || null; },
+  defaultTab(name) { return { shop: 'boosts', leaderboard: 'level' }[name] || null; },
   refresh() { if (this.open) this.render(); },
 
   render() {
-    const titles = { pets: '🐾 Pets', dex: '📖 Pet Dex', gardens: '🗺️ Gardens', shop: '🛒 Shop', upgrades: '💪 Push-up Upgrades', leaderboard: '🏆 Leaderboards', settings: '⚙️ Settings', admin: '👑 Owner Panel' };
+    const titles = { pets: '🐾 Pets', dex: '📖 Pet Dex', gardens: '🗺️ Gardens', shop: '🛒 Shop', upgrades: '🤸 Push-up Styles', pad: '⬆ Upgrade Pad', leaderboard: '🏆 Leaderboards', settings: '⚙️ Settings', admin: '👑 Owner Panel' };
     $('modalTitle').textContent = titles[this.open];
     const tabs = {
-      shop: [['eggs', '🥚 Eggs'], ['boosts', '⚡ Boosts'], ['perks', '⭐ Perks'], ['slots', '🐾 Pet Slots']],
-      leaderboard: [['level', 'Level'], ['money', 'Money'], ['pets', 'Pets'], ['xp', 'XP']],
+      shop: [['boosts', '⚡ Boosts'], ['perks', '⭐ Perks'], ['slots', '🐾 Pet Slots']],
+      leaderboard: [['level', '💪 Strength'], ['money', 'Money'], ['pets', 'Pets'], ['xp', 'XP']],
     }[this.open];
     const tabEl = $('modalTabs');
     tabEl.innerHTML = tabs ? tabs.map(([id, l]) => `<button class="tab ${this.tab === id ? 'on' : ''}" data-tab="${id}">${l}</button>`).join('') : '';
@@ -3615,7 +3738,7 @@ const UI = {
       return `<div class="gcard ${unlocked ? 'unl' : ''}" style="--gc:${U.hex(G.accent)};--gg:${U.hex(G.ground)}">
         <div class="gSwatch"></div>
         <div class="gInfo"><div class="gName">${i + 1}. ${G.name}</div>
-        <div class="gStats">💪 ${G.xpMult}x XP station • 🥚 Drop ${G.dropCost ? U.money(G.dropCost) : 'FREE'} • 🌾 ${G.cropName} ${U.money(G.harvest)}</div>
+        <div class="gStats">💪 ${G.xpMult}x XP pad • ⬆ ${PADS[Game.padTier(i)].n} (${Game.padTier(i) + 1}/${PADS.length}) • 🥚 Free drops</div>
         <div class="gStats">Pets earn up to ${U.money(best.income)}/s</div>
         <div class="minis">${thumbs}</div></div>
         <div class="gBtn">${btn}</div></div>`;
@@ -3625,15 +3748,6 @@ const UI = {
   /* ---------- Shop ---------- */
   render_shop() {
     const best = Math.max(...S.gardens);
-    if (this.tab === 'eggs') {
-      return `<p class="note">Eggs hatch instantly with your pet luck. Golden Eggs have <b>3x luck</b>. Drops in gardens are usually luckier because of depth and gifts!</p>` +
-        S.gardens.slice().sort((a, b) => a - b).map(i => {
-          const G = GARDENS[i];
-          return `<div class="row"><div class="rowIcon" style="background:${U.hex(G.accent)}">🥚</div><div class="rowInfo"><b>${G.name} Egg</b><span>Hatches pets from ${G.name}</span></div>
-          <button class="btn green" data-act="egg" data-arg="${i}" ${S.money >= G.eggPrice ? '' : 'disabled'}>${U.money(G.eggPrice)}</button>
-          <button class="btn gold" data-act="golden" data-arg="${i}" ${S.money >= G.eggPrice * 6 ? '' : 'disabled'}>✨ Golden ${U.money(G.eggPrice * 6)}</button></div>`;
-        }).join('');
-    }
     if (this.tab === 'boosts') {
       return SHOP.boosts.map(b => {
         const price = boostPrice(b, best), left = (S.boosts[b.id] - Date.now()) / 1000;
@@ -3658,19 +3772,32 @@ const UI = {
       }).join('');
   },
 
-  /* ---------- Upgrades ---------- */
+  /* ---------- Push-up styles (free, unlock with strength) ---------- */
   render_upgrades() {
-    return `<p class="note">Buy new push-up styles to earn more XP and cash per rep. Stations in later gardens multiply XP. Current: <b>${EXERCISES[S.exercise].n}</b></p>` +
+    return `<p class="note">Styles are just for looks: your <b>pad</b> decides XP and cash per rep. New styles unlock as you get stronger. Current: <b>${EXERCISES[S.exercise].n}</b></p>` +
       EXERCISES.map((ex, i) => {
-        const own = S.exercises.includes(i), cur = S.exercise === i, lvlOk = S.level >= ex.level;
-        let btn;
-        if (cur) btn = '<button class="btn" disabled>Equipped ✔</button>';
-        else if (own) btn = `<button class="btn blue" data-act="useEx" data-arg="${i}">Equip</button>`;
-        else if (!lvlOk) btn = `<button class="btn" disabled>🔒 Level ${ex.level}</button>`;
-        else btn = `<button class="btn green" data-act="buyEx" data-arg="${i}" ${S.money >= ex.price ? '' : 'disabled'}>${U.money(ex.price)}</button>`;
+        const own = S.exercises.includes(i), cur = S.exercise === i;
+        const btn = cur ? '<button class="btn" disabled>Using ✔</button>' : own ? `<button class="btn blue" data-act="useEx" data-arg="${i}">Use</button>` : `<button class="btn" disabled>🔒 ${U.num(strengthForLevel(ex.level))} 💪</button>`;
         return `<div class="row ${cur ? 'cur' : ''}"><div class="rowIcon num">${i + 1}</div>
-          <div class="rowInfo"><b>${ex.n}</b><span>+${U.num(ex.xp)} XP • +${U.money(ex.cash)} per rep • Lv ${ex.level}</span></div>${btn}</div>`;
+          <div class="rowInfo"><b>${ex.n}</b><span>${own ? 'Unlocked' : 'Unlocks at ' + U.num(strengthForLevel(ex.level)) + ' strength'}</span></div>${btn}</div>`;
       }).join('');
+  },
+
+  /* ---------- Pad upgrade (opened by holding E on the pad button) ---------- */
+  render_pad() {
+    const gi = this.padGarden || 0, G = GARDENS[gi], tier = Game.padTier(gi), cur = PADS[tier], nxt = PADS[tier + 1];
+    const sw = P => `<div class="padSw" style="--a:${U.hex(P.top)};--b:${U.hex(P.base)}"></div>`;
+    const stat = P => `+${U.num(Math.round(P.xp * G.xpMult))} XP • +${U.money(P.cash * G.xpMult)} per rep`;
+    let html = `<p class="note">${G.name} push-up pad • Tier <b>${tier + 1}/${PADS.length}</b></p>
+      <div class="padRow"><div class="padCard">${sw(cur)}<b>${cur.n}</b><span>${stat(cur)}</span><i>Now</i></div>`;
+    if (nxt) {
+      const price = padPrice(tier + 1, gi);
+      html += `<div class="padArrow">➜</div><div class="padCard next">${sw(nxt)}<b>${nxt.n}</b><span>${stat(nxt)}</span><i>Next</i></div></div>
+        <div class="padBuy"><button class="btn green big" data-act="padBuy" data-arg="${gi}" ${S.money >= price ? '' : 'disabled'}>Buy ${U.money(price)}</button>
+        ${S.money < price ? `<div class="note">You need ${U.money(price - S.money)} more</div>` : ''}</div>`;
+    } else html += `</div><div class="padBuy"><button class="btn" disabled>⭐ This pad is maxed</button></div>`;
+    html += `<div class="padTiers">${PADS.map((P, i) => `<div class="padDot ${i <= tier ? 'on' : ''}" title="${P.n}" style="--a:${U.hex(P.top)}"></div>`).join('')}</div>`;
+    return html;
   },
 
   /* ---------- Leaderboard ---------- */
@@ -3680,15 +3807,15 @@ const UI = {
     Leaderboard.fetch(cat, me).then(rows => {
       if (this.open !== 'leaderboard' || this.tab !== cat) return;
       const rank = rows.findIndex(r => r.id === me.id) + 1;
-      const fmt = r => cat === 'money' ? U.money(r.money) : cat === 'xp' ? U.num(r.xp) + ' XP' : cat === 'pets' ? r.pets + ' pets' : 'Lv ' + r.level;
+      const fmt = r => cat === 'money' ? U.money(r.money) : cat === 'xp' ? U.num(r.xp) + ' XP' : cat === 'pets' ? r.pets + ' pets' : U.num(strengthForLevel(r.level)) + ' 💪';
       const tier = rank === 1 ? '👑 Champion' : rank <= 3 ? '🥇 Elite' : rank <= 8 ? '🥈 Pro' : '🥉 Rookie';
       const list = rows.slice(0, 15).map((r, i) => `<div class="lrow ${r.id === me.id ? 'me' : ''}"><span class="lrank">${['🥇', '🥈', '🥉'][i] || '#' + (i + 1)}</span><span class="lname">${U.esc(r.name)}</span><span class="lval">${fmt(r)}</span></div>`).join('');
       const el = $('lbList');
       if (el) el.innerHTML = `<div class="bar"><div class="pill">Your rank <b>#${rank}</b> of ${rows.length}</div><div class="pill">${tier}</div></div>${list}` +
         (rank > 15 ? `<div class="lrow me"><span class="lrank">#${rank}</span><span class="lname">${U.esc(me.name)}</span><span class="lval">${fmt(me)}</span></div>` : '');
     });
-    const labels = { level: 'Highest levels', money: 'Most money earned', pets: 'Most pets discovered', xp: 'Most XP earned' };
-    return `<p class="note">${labels[cat]}. ${CONFIG.LEADERBOARD_API_URL ? 'Online leaderboard.' : 'Local leaderboard with rival players. The game is ready for an online server (see README).'}</p><div id="lbList">Loading…</div>`;
+    const labels = { level: 'Strongest players', money: 'Most money earned', pets: 'Most pets discovered', xp: 'Most XP earned' };
+    return `<p class="note">${labels[cat]}. ${Net.online ? '🌐 Online leaderboard (all servers).' : 'Offline: local leaderboard with rival players. It goes online when the game server is reachable.'}</p><div id="lbList">Loading…</div>`;
   },
 
   /* ---------- Settings ---------- */
@@ -3701,6 +3828,7 @@ const UI = {
       <div class="set"><label>Graphics quality</label><select id="setQuality">${['low', 'medium', 'high'].map(q => `<option ${st.quality === q ? 'selected' : ''}>${q}</option>`).join('')}</select></div>
       <div class="set"><label>Camera sensitivity</label><input type="range" id="setSens" min="0.3" max="2.5" step="0.1" value="${st.sens}"></div>
       <div class="set"><label>Invert camera Y</label><button class="tog ${st.invertY ? 'on' : ''}" id="setInvert">${st.invertY ? 'ON' : 'OFF'}</button></div>
+      <div class="set"><label>Server</label><span class="note" style="margin:0">${Net.statusText()}</span>${Net.online ? '<button class="btn blue" id="setHop">🔀 Switch server</button>' : ''}</div>
       <div class="set"><label>Progress</label><button class="btn blue" id="setSave">💾 Save now</button></div>
       <div class="set"><label>Backup (move progress to another device)</label><button class="btn" id="setExport">📋 Show / copy save code</button></div>
       <div class="set" id="backupBox" style="display:none;flex-direction:column;align-items:stretch">
@@ -3715,7 +3843,7 @@ const UI = {
   bindSettings() {
     const st = S.settings;
     const tog = (id, key, fn) => $(id).onclick = () => { st[key] = !st[key]; Sound.play('click'); fn && fn(st[key]); Game.save(); this.render(); };
-    $('setName').onchange = e => { S.name = (e.target.value || 'Player').replace(/[<>]/g, '').slice(0, 16); Game.save(); this.toast('Name saved!'); };
+    $('setName').onchange = e => { S.name = (e.target.value || 'Player').replace(/[<>]/g, '').slice(0, 16); Game.save(); Net.sendInfo(); Net.refreshPlots(); this.toast('Name saved!'); };
     tog('setSound', 'sound', v => { Sound.enabled = v; });
     tog('setMusic', 'music', v => Sound.setMusic(v));
     tog('setShadows', 'shadows', () => World.setQuality(st.quality, st.shadows));
@@ -3723,6 +3851,7 @@ const UI = {
     $('setQuality').onchange = e => { st.quality = e.target.value; World.setQuality(st.quality, st.shadows); Game.resize(); Game.save(); };
     $('setSens').oninput = e => { st.sens = +e.target.value; };
     $('setSens').onchange = () => Game.save();
+    if ($('setHop')) $('setHop').onclick = () => { Net.hop(); this.close(); };
     $('setSave').onclick = () => { Game.save(); Sound.play('coin'); this.toast('💾 Progress saved!'); };
     $('setExport').onclick = () => {
       Game.save();
@@ -3765,11 +3894,6 @@ const UI = {
       case 'sellCommons': Game.sellCommons(); break;
       case 'teleport': this.close(); Game.teleport(+arg); return;
       case 'unlock': Game.unlockGarden(+arg); break;
-      case 'egg': case 'golden': {
-        const G = GARDENS[+arg], price = act === 'golden' ? G.eggPrice * 6 : G.eggPrice;
-        if (!Game.spend(price)) return;
-        this.close(); Game.exitPushups(); Drop.start(+arg, act); return;
-      }
       case 'boost': {
         const b = SHOP.boosts.find(x => x.id === arg);
         if (!Game.spend(boostPrice(b, Math.max(...S.gardens)))) return;
@@ -3786,13 +3910,8 @@ const UI = {
         if (S.slots >= s.slots || !Game.spend(s.price)) return;
         S.slots = s.slots; Sound.play('buy'); this.toast(`🐾 You can now equip ${s.slots} pets!`, '#5fe06a'); Game.equipBest(true); break;
       }
-      case 'buyEx': {
-        const i = +arg, ex = EXERCISES[i];
-        if (S.level < ex.level || S.exercises.includes(i) || !Game.spend(ex.price)) return;
-        S.exercises.push(i); S.exercise = i; Sound.play('buy'); this.toast(`💪 Learned ${ex.n}!`, '#5fe06a'); Game.updatePushHud(); break;
-      }
-      case 'adm': Admin.action(arg); return;
-      case 'useEx': S.exercise = +arg; Game.updatePushHud(); break;
+      case 'useEx': S.exercise = +arg; Game.updatePushHud(); Net.sendInfo(); break;
+      case 'padBuy': Game.buyPad(+arg); break;
     }
     Game.save();
     this.render();
@@ -3812,7 +3931,7 @@ const UI = {
 'use strict';
 
 const Admin = {
-  defaults() { return { luck: 1, speed: 1, fly: false, force: -1, crops: false, xp: 1 }; },
+  defaults() { return { luck: 1, speed: 1, fly: false, force: -1, xp: 1 }; },
   on() { return !!(S && S.owner); },
   cfg() { if (!S.admin) S.admin = this.defaults(); return S.admin; },
 
@@ -3837,7 +3956,6 @@ const Admin = {
   speed() { return this.on() ? this.cfg().speed : 1; },
   xpMult() { return this.on() ? this.cfg().xp : 1; },
   fly() { return this.on() && this.cfg().fly; },
-  instantCrops() { return this.on() && this.cfg().crops; },
   roll(g, luck) {
     const r = this.on() ? this.cfg().force : -1;
     if (r < 0) return rollPet(g, luck);
@@ -3859,14 +3977,13 @@ const Admin = {
     }).join('');
     return `<div class="admHead">👑 You are the <b>OWNER</b>. Changes apply to this save only.</div>
       ${row('💰 Money', `<div class="admOpts">${btn('money:1e6', '+$1M', 'green')}${btn('money:1e9', '+$1B', 'green')}${btn('money:1e12', '+$1T', 'green')}${btn('money:1e15', '+$1Qa', 'green')}${btn('money:0', 'Reset to $0', 'red')}</div>`)}
-      ${row('⭐ Level', `<div class="admOpts">${btn('lvl:1', '+1 level')}${btn('lvl:10', '+10 levels')}${btn('lvl:50', '+50 levels')}</div>`)}
+      ${row('💪 Strength', `<div class="admOpts">${btn('lvl:1', '+3 💪')}${btn('lvl:10', '+30 💪')}${btn('lvl:50', '+150 💪')}</div>`)}
       ${row('📈 XP multiplier', opt('xp', [1, 5, 25, 100], v => v + 'x'))}
       ${row('🍀 Luck multiplier', opt('luck', [1, 10, 100, 1000], v => v + 'x'))}
       ${row('🎯 Force hatch rarity', `<div class="admOpts">${rar.map(i => `<button class="btn ${a.force === i ? 'green' : ''}" data-act="adm" data-arg="force:${i}">${i < 0 ? 'Off (normal)' : RARITIES[i].name}</button>`).join('')}</div>`)}
       ${row('🏃 Walk speed', opt('speed', [1, 1.5, 2, 3], v => v + 'x'))}
       ${row('🪽 Fly (hold Space / Jump)', btn('fly', a.fly ? 'ON' : 'OFF', a.fly ? 'green' : 'red'))}
-      ${row('🌱 Instant crops', btn('crops', a.crops ? 'ON' : 'OFF', a.crops ? 'green' : 'red'))}
-      ${row('🔓 Unlock', `<div class="admOpts">${btn('unlockAll', 'Everything', 'green')}${btn('gardens', 'All gardens')}${btn('exercises', 'All push-ups')}${btn('slots', 'Max pet slots')}${btn('perks', 'All perks')}${btn('boosts', 'All boosts 1h')}</div>`)}
+      ${row('🔓 Unlock', `<div class="admOpts">${btn('unlockAll', 'Everything', 'green')}${btn('gardens', 'All gardens')}${btn('pads', 'Max all pads')}${btn('exercises', 'All styles')}${btn('slots', 'Max pet slots')}${btn('perks', 'All perks')}${btn('boosts', 'All boosts 1h')}</div>`)}
       ${row('🥚 Free drops', `<div class="admOpts">${btn('drop:egg', 'Drop egg here')}${btn('drop:golden', 'Drop golden egg', 'orange')}</div>`)}
       ${row('🐾 Give pets', `<div class="admOpts">${btn('allPets', 'One of every pet', 'green')}${btn('dexAll', 'Complete the Dex')}</div>`)}
       <div class="grid">${pets}</div>
@@ -3881,13 +3998,13 @@ const Admin = {
       case 'xp': case 'luck': case 'speed': a[k] = +v; UI.toast(`👑 ${k} set to ${v}x`); break;
       case 'force': a.force = +v; UI.toast(+v < 0 ? '🎯 Hatches are normal again' : `🎯 Every hatch will be <b>${RARITIES[+v].name}</b>`); break;
       case 'fly': a.fly = !a.fly; break;
-      case 'crops': a.crops = !a.crops; break;
       case 'gardens': GARDENS.forEach((g, i) => { if (!S.gardens.includes(i)) { S.gardens.push(i); World.setUnlocked(i, true); } }); Game.penDirty = true; break;
+      case 'pads': GARDENS.forEach((G, i) => { S.pads[i] = PADS.length - 1; World.setPad(i, PADS.length - 1); }); Game.updatePushHud(); break;
       case 'exercises': S.exercises = EXERCISES.map((e, i) => i); Game.updatePushHud(); break;
       case 'slots': S.slots = Math.max(...SHOP.slots.map(s => s.slots)); Game.equipBest(true); break;
       case 'perks': SHOP.perks.forEach(p => { S.perks[p.id] = true; }); break;
       case 'boosts': SHOP.boosts.forEach(b => { S.boosts[b.id] = Math.max(Date.now(), S.boosts[b.id]) + 3600000; }); break;
-      case 'unlockAll': ['gardens', 'exercises', 'slots', 'perks'].forEach(x => this.action(x)); UI.toast('🔓 Everything unlocked!', '#5fe06a'); Sound.play('unlock'); break;
+      case 'unlockAll': ['gardens', 'pads', 'exercises', 'slots', 'perks'].forEach(x => this.action(x)); UI.toast('🔓 Everything unlocked!', '#5fe06a'); Sound.play('unlock'); break;
       case 'pet': Game.awardPet(+v); Sound.play('buy'); break;
       case 'allPets': {
         const room = CONFIG.MAX_INVENTORY - S.pets.length;
@@ -3901,6 +4018,199 @@ const Admin = {
     }
     Game.save();
     UI.refresh();
+  },
+};
+
+/* ===== src/js/net.js ===== */
+/* =========================================================================
+   NET — multiplayer client. Talks to tools/server.mjs over a WebSocket.
+   Servers hold up to 6 players: one per plot. Each player spawns on their plot,
+   their name floats above it, and everyone sees each other walk, jump, do
+   push-ups and show off their pets. If the server can't be reached the game
+   keeps working offline and retries in the background.
+   ========================================================================= */
+'use strict';
+
+const Net = {
+  ws: null, online: false, slot: 0, id: null, room: null, others: new Map(),
+  httpBase: '', tries: 0, sendT: 0, lastInfo: '',
+
+  url() {
+    let u = '';
+    try { u = new URLSearchParams(location.search).get('server') || ''; } catch (e) { u = ''; }
+    return (u || CONFIG.SERVER_URL || '').replace(/\/$/, '');
+  },
+
+  init() {
+    this.httpBase = this.url();
+    this.chip = $('netChip');
+    this.setChip();
+    if (!this.httpBase || typeof WebSocket === 'undefined') return;
+    this.connect();
+    window.addEventListener('online', () => { if (!this.ws) this.connect(); });
+  },
+
+  connect(room) {
+    if (this.ws) return;
+    let ws;
+    try { ws = new WebSocket(this.httpBase.replace(/^http/, 'ws') + '/ws'); } catch (e) { this.retry(); return; }
+    this.ws = ws; this.connecting = true; this.setChip();
+    // free servers can take up to a minute to wake up: give the first try longer
+    const timeout = setTimeout(() => { if (this.connecting) ws.close(); }, this.tries ? 15000 : 70000);
+    ws.onopen = () => { this.send({ t: 'hello', ...this.info(), room: room || null }); };
+    ws.onmessage = e => { if (!S) return; let m; try { m = JSON.parse(e.data); } catch (err) { return; } this.onMessage(m); };
+    ws.onclose = () => {
+      clearTimeout(timeout);
+      if (!S) return;                               // the page is reloading (reset / loaded a save)
+      const was = this.online;
+      this.ws = null; this.online = false; this.connecting = false;
+      this.clearOthers(); this.refreshPlots(); this.setChip();
+      if (was && !this.hopping) UI.toast('⚠️ Lost connection to the server. Reconnecting…', '#ff6b6b');
+      if (this.hopping) { this.hopping = false; this.connect(); } else this.retry();
+    };
+    ws.onerror = () => { /* onclose follows */ };
+  },
+  retry() {
+    this.tries++;
+    clearTimeout(this.retryT);
+    this.retryT = setTimeout(() => this.connect(), Math.min(60000, 3000 * Math.pow(1.6, Math.min(this.tries, 8))));
+  },
+  // leave this server and join another one that has space
+  hop() { if (!this.ws) return; this.hopping = true; this.ws.close(); },
+  send(m) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); },
+
+  info() {
+    if (!S) return {};
+    const pets = S.equipped.slice(0, 3).map(u => { const p = S.pets.find(x => x.u === u); return p ? p.p : -1; }).filter(x => x >= 0);
+    return { name: S.name, str: Game.strength(), pets, ex: S.exercise, owner: !!S.owner };
+  },
+  sendInfo() {
+    const i = this.info(), key = JSON.stringify(i);
+    if (key === this.lastInfo) return; this.lastInfo = key;
+    this.send({ t: 'info', ...i });
+  },
+  sendHatch(pet) { if (PETS[pet].r >= 3) this.send({ t: 'hatch', pet }); },
+
+  onMessage(m) {
+    switch (m.t) {
+      case 'welcome': {
+        this.online = true; this.connecting = false; this.tries = 0;
+        this.id = m.id; this.room = m.room; this.slot = m.slot; this.lastInfo = '';
+        m.players.forEach(p => this.addOther(p));
+        this.refreshPlots(); this.setChip();
+        // move to your own plot if you haven't walked away from the spawn yet
+        const P = Game.player.pos;
+        if (Game.mode === 'walk' && !Drop.active && Game.spawnPos && P.distanceTo(Game.spawnPos) < 3) Game.spawnAtPlot();
+        UI.toast(`🌐 Joined server <b>#${m.room}</b> • ${m.players.length + 1}/${CONFIG.MAX_PLAYERS} players • you have plot ${m.slot + 1}`, '#3d9bff');
+        Game.updateBoard();
+        if (UI.open === 'leaderboard') UI.refresh();
+        break;
+      }
+      case 'join': this.addOther(m.p); this.refreshPlots(); this.setChip(); UI.toast(`👋 <b>${U.esc(m.p.name)}</b> joined the server`); break;
+      case 'leave': { const o = this.others.get(m.id); if (o) { UI.toast(`👋 ${U.esc(o.name)} left`); this.removeOther(o); } this.refreshPlots(); this.setChip(); break; }
+      case 'info': { const o = this.others.get(m.id); if (o) { Object.assign(o, { name: m.name, str: m.str, ex: m.ex }); this.drawTag(o); this.setPets(o, m.pets || []); this.refreshPlots(); } break; }
+      case 'hatch': {
+        const o = this.others.get(m.id), p = PETS[m.pet]; if (!o || !p) break;
+        const R = RARITIES[p.r], col = R.color === 'rainbow' ? '#ff7af6' : R.color;
+        UI.toast(`🥚 <b>${U.esc(o.name)}</b> hatched a <b style="color:${col}">${R.name}</b> ${U.esc(p.n)}!`, col);
+        break;
+      }
+      case 'snap': {
+        const now = performance.now();
+        m.p.forEach(a => {
+          const o = this.others.get(a[0]); if (!o) return;
+          o.buf.push({ t: now, x: a[1], y: a[2], z: a[3], yaw: a[4], sp: a[5], fl: a[6], ex: a[7], ph: a[8] });
+          if (o.buf.length > 12) o.buf.shift();
+        });
+        break;
+      }
+    }
+  },
+
+  /* ---------- other players ---------- */
+  addOther(p) {
+    if (this.others.has(p.id)) return;
+    const char = new Character(Game.scene, { shirt: PLOT_COLORS[p.slot % PLOT_COLORS.length], shoes: 0xffffff, band: PLOT_COLORS[(p.slot + 3) % PLOT_COLORS.length] });
+    char.root.position.set(p.x || 0, 0, p.z || 0);
+    const tag = World.textSprite([{ t: p.name }], { w: 420, h: 120, scale: 3.2, bgTop: 'rgba(20,24,40,0.7)', bgBot: 'rgba(20,24,40,0.7)' });
+    tag.material.depthTest = false; tag.renderOrder = 5;
+    Game.scene.add(tag);
+    const o = { id: p.id, slot: p.slot, name: p.name, str: p.str, ex: p.ex || 0, char, tag, buf: [], pets: [], petIds: [], yaw: 0 };
+    this.others.set(p.id, o);
+    this.drawTag(o); this.setPets(o, p.pets || []);
+  },
+  drawTag(o) { World.drawSprite(o.tag, [{ t: o.name, size: 50 }, { t: `💪 ${U.num(o.str || 0)}`, size: 36, c: '#ffe14d' }]); },
+  setPets(o, ids) {
+    ids = ids.filter(id => PETS[id]).slice(0, 3);
+    if (ids.join() === o.petIds.join()) return;
+    o.pets.forEach(g => Game.scene.remove(g));
+    o.petIds = ids;
+    o.pets = ids.map(id => { const g = PetFactory.create(id, 0.75); Game.scene.add(g); return g; });
+  },
+  removeOther(o) {
+    Game.scene.remove(o.char.root); Game.scene.remove(o.tag);
+    o.pets.forEach(g => Game.scene.remove(g));
+    o.tag.material.map.dispose(); o.tag.material.dispose();
+    this.others.delete(o.id);
+  },
+  clearOthers() { [...this.others.values()].forEach(o => this.removeOther(o)); },
+
+  // plot names: yours plus everyone on the server
+  refreshPlots() {
+    const names = Array(CONFIG.MAX_PLAYERS).fill(null);
+    this.others.forEach(o => { if (o.slot < names.length) names[o.slot] = o.name; });
+    names.forEach((n, k) => World.setPlotName(k, k === this.slot ? S.name : n, k === this.slot));
+  },
+
+  statusText() { return this.online ? `🟢 Server #${this.room} • ${this.others.size + 1}/${CONFIG.MAX_PLAYERS} players` : this.connecting ? '🟡 Connecting to server…' : this.httpBase ? '⚪ Offline (retrying)' : '⚪ Offline'; },
+  setChip() {
+    if (!this.chip) return;
+    const txt = this.online ? `🟢 ${this.others.size + 1}/${CONFIG.MAX_PLAYERS}` : this.connecting ? '🟡 …' : '⚪ Offline';
+    this.chip.textContent = txt; this.chip.className = this.online ? 'on' : 'off';
+    this.chip.title = this.statusText();
+  },
+
+  update(dt, t) {
+    // send my state 10 times a second
+    this.sendT -= dt;
+    if (this.online && this.sendT <= 0) {
+      this.sendT = 0.1;
+      const P = Game.player, np = Game.netPose || { m: 0 }, r = Game.char.root;
+      const m = Drop.active ? 2 : np.m;
+      const pos = m === 1 ? r.position : P.pos, yaw = m === 1 ? r.rotation.y : P.yaw;
+      this.send({ t: 's', s: [+pos.x.toFixed(2), +pos.y.toFixed(2), +pos.z.toFixed(2), +yaw.toFixed(3), +P.speed.toFixed(2), (P.grounded ? 1 : 0) | (m << 1), S.exercise, +(np.ph || 0).toFixed(3)] });
+      if ((this.infoT = (this.infoT || 0) - 0.1) <= 0) { this.infoT = 2; this.sendInfo(); }
+    }
+    if (!this.others.size) return;
+    // draw everyone 120 ms in the past, smoothly between the two snapshots around that time
+    const rt = performance.now() - 120, cam = Game.camera.position;
+    this.others.forEach(o => {
+      const b = o.buf; if (!b.length) return;
+      let a = b[0], c = b[b.length - 1];
+      for (let i = 0; i < b.length - 1; i++) if (b[i].t <= rt && b[i + 1].t >= rt) { a = b[i]; c = b[i + 1]; break; }
+      const k = c.t > a.t ? U.clamp((rt - a.t) / (c.t - a.t), 0, 1) : 1;
+      const x = U.lerp(a.x, c.x, k), y = U.lerp(a.y, c.y, k), z = U.lerp(a.z, c.z, k);
+      const yaw = U.angleLerp(a.yaw, c.yaw, k), mode = c.fl >> 1;
+      const far = Math.hypot(x - cam.x, z - cam.z) > 110;
+      o.char.root.visible = !far; o.tag.visible = !far;
+      const ch = o.char;
+      ch.root.position.set(x, y, z); ch.root.rotation.y = yaw;
+      if (!far) {
+        if (mode === 1) ch.posePushup(EXERCISES[c.ex] ? EXERCISES[c.ex].pose : 'standard', c.ph, t, 0);
+        else ch.poseLocomotion(dt, U.lerp(a.sp, c.sp, k), !!(c.fl & 1), (c.y - a.y) / Math.max(0.05, (c.t - a.t) / 1000), t);
+      }
+      o.tag.position.set(x, y + (mode === 1 ? 2.4 : 3.6), z);
+      // their pets trot behind them
+      o.pets.forEach((g, i) => {
+        const side = (i - (o.pets.length - 1) / 2) * 1.6;
+        const tx = x - Math.sin(yaw) * 2.2 + Math.cos(yaw) * side, tz = z - Math.cos(yaw) * 2.2 - Math.sin(yaw) * side;
+        const dx = tx - g.position.x, dz = tz - g.position.z, d = Math.hypot(dx, dz);
+        if (d > 25) g.position.set(tx, 0, tz);
+        else if (d > 0.3) { const s = Math.min(1, dt * 4); g.position.x += dx * s; g.position.z += dz * s; g.rotation.y = U.angleLerp(g.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 8)); }
+        g.visible = !far;
+        if (!far) PetFactory.animate(g, t, d > 0.5);
+      });
+    });
   },
 };
 
@@ -4033,7 +4343,11 @@ const Game = {
     FX.init(this.scene);
     Drop.init(); UI.init(); Input.init(canvas);
     S.gardens.forEach(i => World.setUnlocked(i, true));
-    if (S.pos && isFinite(S.pos[0])) { this.player.pos.set(S.pos[0], 0, S.pos[2]); this.player.yaw = S.pos[3] || 0; this.cam.yaw = this.player.yaw + Math.PI; }
+    GARDENS.forEach((G, i) => World.setPad(i, S.pads[i] || 0));
+    this.unlockStyles(true);
+    World.setPlotName(0, S.name, true);
+    this.spawnAtPlot();
+    Net.init();
     // tutorial arrow
     this.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.6, 4), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
     this.arrow.rotation.x = Math.PI; this.scene.add(this.arrow);
@@ -4058,12 +4372,35 @@ const Game = {
   },
 
   /* ---------- economy ---------- */
-  income() { return S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? PETS[p.p].income : 0); }, 0); },
+  income() { return S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? PETS[p.p].income : 0); }, 0) * (S.perks.treats ? 1.25 : 1); },
   luckMultiplier() {
     const bonus = S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? PETS[p.p].luck : 0); }, 0);
-    return (1 + bonus) * (S.boosts.luck > Date.now() ? 2 : 1) * Admin.luck();
+    return (1 + bonus) * (S.boosts.luck > Date.now() ? 2 : 1) * eggLuck(this.eggLevel()) * Admin.luck();
   },
-  power() { return powerForLevel(S.level) + Math.floor(S.exercise * 1.5); },
+  strength() { return strengthForLevel(S.level); },
+  eggLevel() { return eggLevel(S.level); },
+  padTier(gi) { return S.pads[gi] || 0; },
+  // push-up styles are free: each one unlocks at its level
+  unlockStyles(silent) {
+    EXERCISES.forEach((e, i) => {
+      if (e.level <= S.level && !S.exercises.includes(i)) {
+        S.exercises.push(i);
+        if (!silent) setTimeout(() => UI.toast(`🔓 New push-up style: <b>${e.n}</b> (tap <b>Change style</b> at a pad)`, '#3d9bff'), 900);
+      }
+    });
+  },
+  buyPad(gi) {
+    const tier = this.padTier(gi);
+    if (tier >= PADS.length - 1) return;
+    if (!this.spend(padPrice(tier + 1, gi))) return;
+    S.pads[gi] = tier + 1;
+    World.setPad(gi, tier + 1);
+    const st = World.gardens[gi].station;
+    Sound.play('unlock'); this.shake(0.2);
+    FX.burst(st.pos.clone().setY(0.8), [PADS[tier + 1].top, PADS[tier + 1].base, 0xffffff, 0xffd23f], 40, 8, 0.25, 1.4);
+    UI.toast(`💪 <b>${PADS[tier + 1].n}</b> installed! +${U.num(Math.round(PADS[tier + 1].xp * GARDENS[gi].xpMult))} XP per rep`, '#5fe06a');
+    this.updatePushHud(); this.save();
+  },
   addMoney(n, track = true) { S.money += n; if (track) S.totalMoney += n; },
   spend(n) {
     if (S.money < n) { Sound.play('error'); UI.toast(`❌ You need ${U.money(n - S.money)} more!`, '#ff6b6b'); return false; }
@@ -4077,9 +4414,11 @@ const Game = {
       const reward = Math.round(20 * S.level * Math.pow(GARDENS[Math.max(...S.gardens)].mult, 0.7));
       this.addMoney(reward);
       UI.levelUp(S.level, reward);
-      const next = EXERCISES.find((e, i) => e.level === S.level && !S.exercises.includes(i));
-      if (next) setTimeout(() => UI.toast(`🔓 New push-up unlocked: <b>${next.n}</b> — check Upgrades!`, '#3d9bff'), 900);
+      const oldEgg = eggLevel(S.level - 1), newEgg = eggLevel(S.level);
+      if (newEgg > oldEgg) setTimeout(() => UI.toast(`🥚 Your egg leveled up to <b>Lv ${newEgg}</b>! (${eggStyle(newEgg)[0]} egg, ${eggLuck(newEgg).toFixed(2)}x luck)`, '#ffd23f'), 1500);
+      this.unlockStyles(false);
     }
+    if (leveled) Net.sendInfo();
     if (leveled) { Sound.play('level'); FX.burst(this.player.pos.clone().setY(2), [0xffd23f, 0x5fe06a, 0x3d9bff, 0xff7af6], 30, 8, 0.2); }
   },
   offlineEarnings() {
@@ -4090,7 +4429,7 @@ const Game = {
       setTimeout(() => UI.toast(`💤 Your pets earned <b>${U.money(earned)}</b> while you were away!`, '#ffd23f'), 1200);
     }
   },
-  myScore() { return { id: 'me', name: S.name, level: S.level, money: Math.floor(S.totalMoney), pets: Object.keys(S.discovered).length, xp: Math.floor(S.totalXp) }; },
+  myScore() { return { id: 'me', name: S.name, owner: !!S.owner, level: S.level, money: Math.floor(S.totalMoney), pets: Object.keys(S.discovered).length, xp: Math.floor(S.totalXp) }; },
   updateBoard() {
     const me = this.myScore();
     Leaderboard.submit(me);
@@ -4099,7 +4438,6 @@ const Game = {
 
   save() {
     if (!S) return;
-    S.pos = [this.player.pos.x, 0, this.player.pos.z, this.player.yaw];
     Save.write(S);
   },
   resetAll() {
@@ -4247,73 +4585,31 @@ const Game = {
   teleport(i) {
     if (!S.gardens.includes(i)) return;
     this.exitPushups();
-    const g = World.gardens[i];
-    const p = World.gl(g, 0, CONFIG.GARDEN_RADIUS - 13);
-    this.player.pos.set(p.x, 0, p.z); this.player.vy = 0;
-    this.player.yaw = Math.atan2(g.cx - p.x, g.cz - p.z);
-    this.cam.yaw = this.player.yaw + Math.PI;
     S.lastGarden = i;
+    this.spawnAtPlot();
     Sound.play('whoosh');
     FX.burst(this.player.pos.clone().setY(1), [GARDENS[i].accent, 0xffffff], 24, 6, 0.2);
     this.followers.forEach(f => f.g.position.copy(this.player.pos));
   },
 
-  /* ---------- crops ---------- */
-  plotGrowth(gi, k) {
-    const n = World.gardens[gi].plots.length;
-    if (!S.plots[gi]) S.plots[gi] = [];
-    while (S.plots[gi].length < n) S.plots[gi].push(Date.now() - GARDENS[gi].growSec * 1000);
-    if (Admin.instantCrops()) return 1;
-    return U.clamp((Date.now() - S.plots[gi][k]) / (GARDENS[gi].growSec * 1000), 0, 1);
-  },
-  harvest(gi, k, auto) {
-    if (this.plotGrowth(gi, k) < 1) return;
-    S.plots[gi][k] = Date.now();
-    const v = GARDENS[gi].harvest * (S.boosts.money > Date.now() ? 2 : 1);
-    this.addMoney(v);
-    if (!auto) {
-      Sound.play('harvest');
-      const pl = World.gardens[gi].plots[k];
-      FX.burst(pl.pos.clone().setY(1), [GARDENS[gi].crop, 0x5fe06a, 0xffffff], 16, 5, 0.25);
-      FX.pop(pl.pos.clone().setY(2), '+' + U.money(v), '#5fe06a', true);
-    }
-  },
-  updateCrops(t) {
-    const m = this._m || (this._m = new THREE.Matrix4()), q = this._q || (this._q = new THREE.Quaternion()), sc = new THREE.Vector3(), col = new THREE.Color(), green = new THREE.Color(0x6fbf3a), v = new THREE.Vector3();
-    World.gardens.forEach((g, gi) => {
-      const unlocked = S.gardens.includes(gi);
-      if (unlocked && S.perks.autoharv) g.plots.forEach((pl, k) => { if (this.plotGrowth(gi, k) >= 1) this.harvest(gi, k, true); });
-      if (Math.hypot(this.player.pos.x - g.cx, this.player.pos.z - g.cz) > 75) return;
-      let ready = 0;
-      g.plots.forEach((pl, k) => {
-        const gr = unlocked ? this.plotGrowth(gi, k) : 0.35;
-        const ripe = gr >= 1; if (ripe) ready++;
-        pl.spots.forEach((p, s) => {
-          const idx = k * pl.spots.length + s;
-          const size = 0.18 + gr * 0.62 + (ripe ? Math.sin(t * 4 + s + k) * 0.04 : 0);
-          sc.set(size, size * 0.92, size);
-          m.compose(v.set(p.x, 0.45 + size * 0.55 + (ripe ? Math.abs(Math.sin(t * 2.5 + s + k)) * 0.08 : 0), p.z), q, sc);
-          g.crops.setMatrixAt(idx, m);
-          col.setHex(GARDENS[gi].crop); if (!ripe) col.lerp(green, 1 - gr * 0.7);
-          g.crops.setColorAt(idx, col);
-          sc.set(0.5, 0.25 + gr * 0.45, 0.5);
-          m.compose(v.set(p.x, 0.38 + sc.y * 0.5, p.z), q, sc);
-          g.stems.setMatrixAt(idx, m);
-        });
-      });
-      const label = !unlocked ? GARDENS[gi].cropName : ready ? `✅ ${GARDENS[gi].cropName}: ${ready}/${g.plots.length} ready!` : `🌱 ${GARDENS[gi].cropName} growing…`;
-      if (g.plotLabelText !== label) { g.plotLabelText = label; World.drawSprite(g.plotLabel, [{ t: label, size: 40, c: ready ? '#7dff7a' : '#fff' }]); }
-      g.crops.instanceMatrix.needsUpdate = true; g.stems.instanceMatrix.needsUpdate = true;
-      if (g.crops.instanceColor) g.crops.instanceColor.needsUpdate = true;
-      g.crops.computeBoundingSphere(); g.stems.computeBoundingSphere();
-    });
+  /* ---------- your plot: every player spawns on their own plot ---------- */
+  spawnAtPlot() {
+    const gi = S.gardens.includes(S.lastGarden) ? S.lastGarden : 0, g = World.gardens[gi];
+    const pl = g.plots[Net.slot || 0];
+    this.player.pos.set(pl.pos.x, 0, pl.pos.z); this.player.vy = 0; this.player.vel.set(0, 0, 0);
+    // look toward the middle of the garden, turning the camera a little if a tree or prop would block the view
+    const toMid = Math.atan2(g.cx - pl.pos.x, g.cz - pl.pos.z);
+    this.cam.yaw = Drop.clearYaw(pl.pos, toMid + Math.PI, [0, 0.5, -0.5, 1, -1, 1.5, -1.5], 11);
+    this.player.yaw = this.cam.yaw + Math.PI;
+    this.cam.target.copy(pl.pos).setY(2.2);
+    this.spawnPos = this.player.pos.clone();
   },
 
   /* ---------- interactions ---------- */
   findInteract() {
     const P = this.player.pos;
     let best = null, bd = Infinity;
-    const consider = (pos, r, label, fn, disabled) => { const d = Math.hypot(P.x - pos.x, P.z - pos.z); if (d < r && d < bd) { bd = d; best = { label, fn, disabled }; } };
+    const consider = (pos, r, label, fn, disabled, hold) => { const d = Math.hypot(P.x - pos.x, P.z - pos.z); if (d < r && d < bd) { bd = d; best = { label, fn, disabled, hold }; } };
     World.gardens.forEach((g, gi) => {
       const unlocked = S.gardens.includes(gi);
       if (!unlocked && g.lock) {
@@ -4322,19 +4618,18 @@ const Game = {
         return;
       }
       consider(g.station.pos, 3.6, '💪 Do Push-ups', () => this.enterPushups(gi));
-      consider(g.drop.pos, 4, `🥚 Drop Egg ${GARDENS[gi].dropCost ? U.money(GARDENS[gi].dropCost) : '(FREE)'}`, () => this.tryDrop());
-      g.plots.forEach((pl, k) => {
-        const gr = this.plotGrowth(gi, k);
-        consider(pl.pos, 3.2, gr >= 1 ? `🌾 Harvest +${U.money(GARDENS[gi].harvest)}` : `🌱 Growing ${Math.floor(gr * 100)}%`, () => this.harvest(gi, k), gr < 1);
-      });
+      consider(g.drop.pos, 4, `🥚 Drop Egg Lv ${this.eggLevel()} (FREE)`, () => this.tryDrop());
+      const tier = this.padTier(gi), max = tier >= PADS.length - 1;
+      consider(g.padBtn.pos, 1.7, max ? '⭐ Pad is maxed' : `⬆ Hold to upgrade pad`, () => { UI.padGarden = gi; UI.show('pad'); }, false, true);
       consider(g.pen.pos, 8, '🐾 Open Pets', () => UI.show('pets'));
     });
-    World.stalls.forEach(s => consider(s.pos, 3.5, { shop: '🛒 Open Shop', upgrades: '💪 Push-up Upgrades', gardens: '🗺️ Garden Map', dex: '📖 Pet Dex', leaderboard: '🏆 Leaderboards' }[s.action], () => UI.show(s.action)));
+    World.stalls.forEach(s => consider(s.pos, 3.5, { shop: '🛒 Open Shop', upgrades: '💪 Push-up Styles', gardens: '🗺️ Garden Map', dex: '📖 Pet Dex', leaderboard: '🏆 Leaderboards' }[s.action], () => UI.show(s.action)));
     return best;
   },
   interact() {
     if (Drop.active || UI.open || this.mode !== 'walk') return;
     const it = this.findInteract();
+    if (it && it.hold) return;                      // pad buttons need a hold (see updateHold)
     if (it && !it.disabled) { Sound.play('click'); it.fn(); }
     else if (it) Sound.play('error');
   },
@@ -4342,7 +4637,6 @@ const Game = {
     if (Drop.active || UI.open) return;
     if (this.mode === 'pushup') this.exitPushups();
     const gi = this.dropGarden();
-    if (!this.spend(GARDENS[gi].dropCost)) return;
     S.drops++; S.lastGarden = gi;
     Sound.play('click');
     Drop.start(gi, 'drop');
@@ -4380,9 +4674,9 @@ const Game = {
     else $('pushBtn').classList.remove('press');
   },
   updatePushHud() {
-    const ex = EXERCISES[S.exercise], G = GARDENS[this.mode === 'pushup' ? this.push.garden : this.dropGarden()];
-    $('exName').textContent = ex.n;
-    $('exInfo').textContent = `+${U.num(Math.round(ex.xp * G.xpMult))} XP  •  +${U.money(ex.cash * G.xpMult)} per rep  •  ${G.xpMult}x station`;
+    const gi = this.mode === 'pushup' ? this.push.garden : this.dropGarden(), G = GARDENS[gi], pad = PADS[this.padTier(gi)];
+    $('exName').textContent = `${pad.n} • ${EXERCISES[S.exercise].n}`;
+    $('exInfo').textContent = `+${U.num(Math.round(pad.xp * G.xpMult))} XP  •  +${U.money(pad.cash * G.xpMult)} per rep`;
     $('autoTag').style.display = S.perks.autorep ? '' : 'none';
   },
   updatePushups(dt, t) {
@@ -4400,9 +4694,9 @@ const Game = {
       if (ps.phase >= 1) {
         ps.phase = 0; ps.active = false; ps.reps++; this.char.repIndex++;
         S.reps++;
-        const G = GARDENS[ps.garden];
-        const xp = Math.round(ex.xp * G.xpMult * (S.boosts.xp > Date.now() ? 2 : 1));
-        const cash = ex.cash * G.xpMult * (S.boosts.money > Date.now() ? 2 : 1);
+        const G = GARDENS[ps.garden], pad = PADS[this.padTier(ps.garden)];
+        const xp = Math.round(pad.xp * G.xpMult * (S.boosts.xp > Date.now() ? 2 : 1));
+        const cash = pad.cash * G.xpMult * (S.boosts.money > Date.now() ? 2 : 1);
         this.addMoney(cash);
         this.addXp(xp * Admin.xpMult());
         Sound.play('rep');
@@ -4414,6 +4708,7 @@ const Game = {
     this.char.root.position.set(st.pos.x, 0.3, st.pos.z);
     this.char.root.rotation.y = st.yaw;
     const res = this.char.posePushup(pose, ps.phase, t, this.char.repIndex);
+    this.netPose = { m: 1, ex: S.exercise, ph: ps.phase };
     if (res.events.includes('clap')) Sound.tone(1400, 0.05, 'square', 0.15);
     if (pose === 'cosmic' && Math.random() < dt * 8) FX.burst(st.pos.clone().setY(1), [0x7ff6ff, 0xff7af6, 0xfff17a], 1, 2, 0.12, 0.8);
   },
@@ -4473,6 +4768,7 @@ const Game = {
     this.char.root.position.copy(P.pos);
     this.char.root.rotation.y = P.yaw;
     this.char.poseLocomotion(dt, sp, P.grounded, P.vy, t);
+    this.netPose = { m: 0 };
   },
 
   updateCamera(dt) {
@@ -4493,14 +4789,38 @@ const Game = {
     cam.lookAt(C.target);
   },
 
+  /* ---------- pad buttons ---------- */
+  updatePadButtons(dt) {
+    this.padT = (this.padT || 0) - dt; if (this.padT > 0) return; this.padT = 0.4;
+    World.gardens.forEach((g, gi) => {
+      if (!S.gardens.includes(gi)) return;
+      const tier = this.padTier(gi), max = tier >= PADS.length - 1;
+      World.setPadButton(gi, tier, max ? 'max' : S.money >= padPrice(tier + 1, gi) ? 'buy' : 'poor');
+    });
+  },
+  // hold E (or the action button) on a pad button to open its buy menu
+  updateHold(dt, it, act) {
+    const held = Input.keys.e || Input.actHeld;
+    const P = this.player.pos;
+    World.gardens.forEach(g => { if (g.padBtn) { const on = Math.hypot(P.x - g.padBtn.pos.x, P.z - g.padBtn.pos.z) < 1.2 && P.y < 0.5; g.padBtn.top.position.y = U.lerp(g.padBtn.top.position.y, on ? 0.22 : 0.33, Math.min(1, dt * 12)); } });
+    if (!it || !it.hold || !held) { if (!held) this.holdLock = false; this.holdT = 0; act.style.setProperty('--p', '0%'); return; }
+    if (this.holdLock) return;
+    const now = performance.now();                  // real time, so slow devices don't need a longer hold
+    if (!this.holdT) this.holdStart = now;
+    this.holdT = Math.max(0.001, (now - this.holdStart) / 1000);
+    act.style.setProperty('--p', Math.min(100, this.holdT / 0.6 * 100) + '%');
+    if (this.holdT >= 0.6) { this.holdT = 0; this.holdLock = true; Sound.play('click'); act.style.setProperty('--p', '0%'); it.fn(); }
+  },
+
   /* ---------- tutorial / objective arrow ---------- */
   objective() {
     const g0 = World.gardens[0];
     if (S.reps < 5) return { text: '💪 Walk to the <b>push-up mat</b> and press <b>Do Push-ups</b>, then tap <b>PUSH!</b>', pos: this.mode === 'pushup' ? null : World.gardens[S.lastGarden || 0].station.pos };
+    if (S.reps >= 5 && S.reps < 40 && !S.pads[0] && S.money >= padPrice(1, 0)) return { text: '⬆ Stand on the <b>green button</b> next to the pad and <b>hold E</b> to upgrade your pad!', pos: World.gardens[S.lastGarden || 0].padBtn.pos };
     if (S.hatches < 1) return { text: '🥚 Press <b>DROP!</b> and tap in the gold <b>PERFECT</b> zone to hatch a pet!', pos: null };
     if (S.gardens.length < 2) {
       const ready = S.money >= GARDENS[1].price;
-      return { text: ready ? '🔓 You can afford <b>Candy Cane Grove</b>! Unlock it in the Gardens menu or at its gate.' : `🌾 Harvest crops, hatch pets and do push-ups to save <b>${U.money(GARDENS[1].price)}</b> for the next garden`, pos: ready ? World.gardens[1].lock.gate : null };
+      return { text: ready ? '🔓 You can afford <b>Candy Cane Grove</b>! Unlock it in the Gardens menu or at its gate.' : `💪 Do push-ups and hatch pets to save <b>${U.money(GARDENS[1].price)}</b> for the next garden`, pos: ready ? World.gardens[1].lock.gate : null };
     }
     void g0;
     return null;
@@ -4525,7 +4845,8 @@ const Game = {
 
     this.updateFollowers(dt, t);
     this.updatePens(dt, t);
-    this.updateCrops(t);
+    this.updatePadButtons(dt);
+    Net.update(dt, t);
     World.update(dt, t, this.player.pos);
     this.updateCamera(dt);
     FX.update(dt, this.camera, this.w, this.h);
@@ -4533,6 +4854,7 @@ const Game = {
     // interaction prompt
     const act = $('actBtn');
     const it = !Drop.active && !UI.open && this.mode === 'walk' ? this.findInteract() : null;
+    this.updateHold(dt, it, act);
     if (it) { act.classList.add('show'); act.classList.toggle('disabled', !!it.disabled); if (act.dataset.l !== it.label) { act.dataset.l = it.label; act.innerHTML = it.label + (Input.touch ? '' : ' <kbd>E</kbd>'); } }
     else act.classList.remove('show');
 
@@ -4543,7 +4865,7 @@ const Game = {
     else this.arrow.visible = false;
 
     UI.updateHud();
-    this.saveTimer += dt; if (this.saveTimer > CONFIG.AUTOSAVE_SECONDS) { this.saveTimer = 0; this.save(); if (UI.open === 'shop' || UI.open === 'gardens' || UI.open === 'upgrades') UI.refresh(); }
+    this.saveTimer += dt; if (this.saveTimer > CONFIG.AUTOSAVE_SECONDS) { this.saveTimer = 0; this.save(); if (UI.open === 'shop' || UI.open === 'gardens' || UI.open === 'pad') UI.refresh(); }
     this.boardTimer += dt; if (this.boardTimer > 15) { this.boardTimer = 0; this.updateBoard(); }
 
     if (Drop.dig) Drop.dig.render(World.renderer); // underground dive

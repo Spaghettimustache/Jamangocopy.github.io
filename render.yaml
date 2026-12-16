@@ -1,14 +1,18 @@
-# Render Blueprint for the optional online leaderboard server.
-# Render dashboard -> New -> Blueprint -> pick this repository.
-# Free instances sleep when idle and their disk is wiped on redeploy, so scores can reset.
-# For scores that last, use a paid instance and add a disk (see the commented block).
+# Render Blueprint for the Push-Up Gardens game server (multiplayer + online leaderboard).
+# One click: https://render.com/deploy?repo=https://github.com/Spaghettimustache/Jamangocopy.github.io
+# (or Render dashboard -> New -> Blueprint -> pick this repository).
+# The game connects to https://pushup-gardens-spaghetti.onrender.com by default (CONFIG.SERVER_URL in src/js/data.js).
+# If Render gives the service a different address, put that address in CONFIG.SERVER_URL and rebuild.
+# Free instances sleep after 15 minutes without players (the first player then waits up to a minute)
+# and their disk is wiped on redeploy, so scores can reset. For scores that last, use a paid instance
+# with a disk (see the commented block).
 services:
   - type: web
-    name: push-up-gardens-leaderboard
+    name: pushup-gardens-spaghetti
     runtime: node
     plan: free
     buildCommand: "echo no build needed"
-    startCommand: "node tools/leaderboard-server.mjs"
+    startCommand: "node tools/server.mjs"
     healthCheckPath: /health
     envVars:
       - key: DATA_FILE

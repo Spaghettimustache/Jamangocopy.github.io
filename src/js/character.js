@@ -449,19 +449,25 @@ class Character {
         break;
       }
       case 'hindu': {
-        // pike -> swoop low -> upward dog -> back
+        // downward dog (hips high) -> swoop the chest low between the hands -> upward dog (chest up, hips low) -> back.
+        // Hands and feet stay planted; every key keeps hips within leg reach and shoulders within arm reach.
+        const HZ = 0.62, FZ = -1.2;
         const keys = [
-          { hy: 1.0, hz: -0.6, sy: 0.75, hd: -0.2 },   // pike
-          { hy: 0.55, hz: -0.1, sy: 0.4, hd: -0.9 },   // swoop
-          { hy: 0.38, hz: 0.05, sy: 1.0, hd: -1.5 },   // up-dog
-          { hy: 1.0, hz: -0.6, sy: 0.75, hd: -0.2 },
+          { hy: 0.94, hz: -0.85, a: 2.06, hd: 0.25 },  // downward dog: torso points down toward the hands
+          { hy: 0.55, hz: -0.45, a: 1.88, hd: -0.5 },  // swoop: chest skims the floor
+          { hy: 0.36, hz: -0.4, a: 0.98, hd: -0.95 },  // upward dog: arms straight, chest up, looking ahead
         ];
-        const f = phase * 3, i0 = Math.min(2, Math.floor(f)), k = U.ease(f - i0);
-        const A = keys[i0], B = keys[i0 + 1];
-        const hy = U.lerp(A.hy, B.hy, k), hz = U.lerp(A.hz, B.hz, k), sy = U.lerp(A.sy, B.sy, k);
-        const dy = U.clamp((sy - hy) / 0.9, -0.99, 0.99), dz = Math.sqrt(1 - dy * dy);
-        const sz = hz + dz * 0.9;
-        P = { hip: V(0, hy, hz), pitch: Math.atan2(dz, dy), handL: V(0.62, 0.1, sz + 0.05), handR: V(-0.62, 0.1, sz + 0.05), footL: V(0.22, 0.1, -1.1), footR: V(-0.22, 0.1, -1.1), head: U.lerp(A.hd, B.hd, k) };
+        // timing: 0-0.4 dog->swoop, 0.4-0.65 swoop->up-dog, 0.65-1 up-dog->dog
+        let A, B, k;
+        if (phase < 0.4) { A = keys[0]; B = keys[1]; k = phase / 0.4; }
+        else if (phase < 0.65) { A = keys[1]; B = keys[2]; k = (phase - 0.4) / 0.25; }
+        else { A = keys[2]; B = keys[0]; k = (phase - 0.65) / 0.35; }
+        k = k * k * (3 - 2 * k);
+        const hy = U.lerp(A.hy, B.hy, k), hz = U.lerp(A.hz, B.hz, k), a = U.lerp(A.a, B.a, k);
+        const sy = hy + Math.cos(a) * 0.9, sz = hz + Math.sin(a) * 0.9;
+        P = { hip: V(0, hy, hz), pitch: a, handL: V(0.6, 0.1, HZ), handR: V(-0.6, 0.1, HZ), footL: V(0.24, 0.1, FZ), footR: V(-0.24, 0.1, FZ),
+          elbowL: V(1, -0.2, -0.8), elbowR: V(-1, -0.2, -0.8), head: U.lerp(A.hd, B.hd, k) };
+        void sy; void sz;
         break;
       }
       case 'superman': {

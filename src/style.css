@@ -244,3 +244,35 @@ body.cine #colL, body.cine #colR, body.cine #bottom, body.cine #hint, body.cine 
 .admTitle { font-weight: 900; font-size: 15px; }
 .admOpts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .admOpts .btn { padding: 6px 10px; font-size: 13px; }
+
+/* strength badge */
+.lvlBadge.str { width: auto; min-width: 74px; padding: 0 8px; background: linear-gradient(#ff8f5a, #e8344f); }
+.lvlBadge.str small { font-size: 10px; letter-spacing: .3px; }
+@media (max-width: 600px) { .lvlBadge.str { min-width: 60px; } .lvlBadge.str small { font-size: 8px; } }
+
+/* server status chip */
+#netChip { position: absolute; top: calc(70px + env(safe-area-inset-top)); left: calc(12px + var(--pad)); font-size: 12px; font-weight: 900; padding: 3px 9px; border-radius: 10px; background: rgba(20,24,40,.6); border: 2px solid rgba(255,255,255,.7); pointer-events: none; }
+#netChip.on { border-color: #7dff7a; }
+body.cine #netChip, body.pushing #netChip { display: none; }
+
+/* hold-to-use progress on the action button */
+#actBtn { position: relative; overflow: hidden; }
+#actBtn::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--p, 0%); background: rgba(125,255,122,.55); pointer-events: none; }
+
+/* pad upgrade menu */
+.padRow { display: flex; align-items: stretch; justify-content: center; gap: 10px; margin: 6px 0 12px; }
+.padCard { flex: 1; max-width: 230px; background: rgba(255,255,255,.08); border: 3px solid rgba(255,255,255,.35); border-radius: 16px; padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; position: relative; }
+.padCard.next { border-color: #7dff7a; background: rgba(125,255,122,.12); }
+.padCard b { font-size: 17px; } .padCard span { font-size: 12px; opacity: .9; }
+.padCard i { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 11px; font-weight: 900; background: #2f6bff; border: 2px solid #fff; border-radius: 8px; padding: 0 8px; }
+.padCard.next i { background: #2fb14a; }
+.padSw { width: 92px; height: 58px; border-radius: 10px; background: linear-gradient(135deg, var(--a) 60%, color-mix(in srgb, var(--a) 70%, #fff)); border: 6px solid var(--b); box-shadow: 0 4px 0 rgba(0,0,0,.3); }
+.padArrow { align-self: center; font-size: 28px; font-weight: 900; }
+.padBuy { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.btn.big { font-size: 20px; padding: 12px 26px; }
+.padTiers { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; margin-top: 12px; }
+.padDot { width: 16px; height: 16px; border-radius: 5px; background: rgba(255,255,255,.15); border: 2px solid rgba(255,255,255,.3); }
+.padDot.on { background: var(--a); border-color: #fff; }
+
+/* gift magnet: bigger gifts */
+.gift.big { width: 124px; height: 124px; font-size: 60px; }

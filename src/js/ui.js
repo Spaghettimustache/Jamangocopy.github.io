@@ -15,7 +15,6 @@ const UI = {
     bind('btnDex', () => this.show('dex'));
     bind('btnGardens', () => this.show('gardens'));
     bind('btnShop', () => this.show('shop'));
-    bind('btnUpgrades', () => this.show('upgrades'));
     bind('btnBoard', () => this.show('leaderboard'));
     bind('btnSettings', () => this.show('settings'));
     bind('btnAdmin', () => this.show('admin'));
@@ -23,6 +22,8 @@ const UI = {
     $('modalWrap').addEventListener('pointerdown', e => { if (e.target === $('modalWrap')) this.close(); });
     $('dropBtn').addEventListener('click', e => { e.stopPropagation(); Sound.init(); Game.tryDrop(); });
     $('actBtn').addEventListener('click', e => { e.stopPropagation(); Sound.init(); Game.interact(); });
+    $('actBtn').addEventListener('pointerdown', e => { e.stopPropagation(); Input.actHeld = true; });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('actBtn').addEventListener(ev, () => { Input.actHeld = false; }));
     $('exitBtn').addEventListener('click', e => { e.stopPropagation(); Game.exitPushups(); });
     const push = $('pushBtn');
     push.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); Sound.init(); Game.pushInput(true); });
@@ -34,15 +35,16 @@ const UI = {
   /* ---------- HUD ---------- */
   updateHud() {
     const set = (id, v) => { if (this.hudCache[id] !== v) { this.hudCache[id] = v; $(id).textContent = v; } };
-    set('lvlNum', S.level);
+    set('lvlNum', U.num(Game.strength()));
     const need = xpForLevel(S.level);
-    set('xpText', `${U.num(S.xp)} / ${U.num(need)} XP`);
-    $('xpFill').style.width = Math.min(100, S.xp / need * 100) + '%';
-    set('powerText', `💪 Power ${Game.power()}  •  🍀 ${Game.luckMultiplier().toFixed(2)}x`);
+    set('xpText', `+3 💪 in ${U.num(Math.max(0, need - S.xp))} XP`);
+    const w = Math.min(100, S.xp / need * 100) + '%';
+    if (this.hudCache.xpw !== w) { this.hudCache.xpw = w; $('xpFill').style.width = w; }
+    set('powerText', `🥚 Egg Lv ${Game.eggLevel()}  •  🍀 ${Game.luckMultiplier().toFixed(2)}x`);
     set('moneyText', U.money(S.money));
     set('incomeText', '+' + U.money(Game.income() * (S.boosts.money > Date.now() ? 2 : 1)) + '/s');
     const g = Game.dropGarden();
-    set('dropSub', GARDENS[g].dropCost ? U.money(GARDENS[g].dropCost) : 'FREE');
+    set('dropSub', `EGG LV ${Game.eggLevel()}`); void g;
     // boost timers
     let html = '';
     const now = Date.now();
@@ -63,7 +65,7 @@ const UI = {
 
   levelUp(level, reward) {
     const el = $('levelUp');
-    el.innerHTML = `<div class="luTitle">LEVEL UP!</div><div class="luSub">Level ${level} • +2 Power • +${U.money(reward)}</div>`;
+    el.innerHTML = `<div class="luTitle">STRONGER!</div><div class="luSub">+3 💪 Strength (${U.num(strengthForLevel(level))}) • +${U.money(reward)}</div>`;
     el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
   },
 
@@ -82,15 +84,15 @@ const UI = {
     this.render();
   },
   close() { this.open = null; $('modalWrap').classList.remove('show'); this.selectedPet = null; },
-  defaultTab(name) { return { shop: 'eggs', leaderboard: 'level' }[name] || null; },
+  defaultTab(name) { return { shop: 'boosts', leaderboard: 'level' }[name] || null; },
   refresh() { if (this.open) this.render(); },
 
   render() {
-    const titles = { pets: '🐾 Pets', dex: '📖 Pet Dex', gardens: '🗺️ Gardens', shop: '🛒 Shop', upgrades: '💪 Push-up Upgrades', leaderboard: '🏆 Leaderboards', settings: '⚙️ Settings', admin: '👑 Owner Panel' };
+    const titles = { pets: '🐾 Pets', dex: '📖 Pet Dex', gardens: '🗺️ Gardens', shop: '🛒 Shop', upgrades: '🤸 Push-up Styles', pad: '⬆ Upgrade Pad', leaderboard: '🏆 Leaderboards', settings: '⚙️ Settings', admin: '👑 Owner Panel' };
     $('modalTitle').textContent = titles[this.open];
     const tabs = {
-      shop: [['eggs', '🥚 Eggs'], ['boosts', '⚡ Boosts'], ['perks', '⭐ Perks'], ['slots', '🐾 Pet Slots']],
-      leaderboard: [['level', 'Level'], ['money', 'Money'], ['pets', 'Pets'], ['xp', 'XP']],
+      shop: [['boosts', '⚡ Boosts'], ['perks', '⭐ Perks'], ['slots', '🐾 Pet Slots']],
+      leaderboard: [['level', '💪 Strength'], ['money', 'Money'], ['pets', 'Pets'], ['xp', 'XP']],
     }[this.open];
     const tabEl = $('modalTabs');
     tabEl.innerHTML = tabs ? tabs.map(([id, l]) => `<button class="tab ${this.tab === id ? 'on' : ''}" data-tab="${id}">${l}</button>`).join('') : '';
@@ -183,7 +185,7 @@ const UI = {
       return `<div class="gcard ${unlocked ? 'unl' : ''}" style="--gc:${U.hex(G.accent)};--gg:${U.hex(G.ground)}">
         <div class="gSwatch"></div>
         <div class="gInfo"><div class="gName">${i + 1}. ${G.name}</div>
-        <div class="gStats">💪 ${G.xpMult}x XP station • 🥚 Drop ${G.dropCost ? U.money(G.dropCost) : 'FREE'} • 🌾 ${G.cropName} ${U.money(G.harvest)}</div>
+        <div class="gStats">💪 ${G.xpMult}x XP pad • ⬆ ${PADS[Game.padTier(i)].n} (${Game.padTier(i) + 1}/${PADS.length}) • 🥚 Free drops</div>
         <div class="gStats">Pets earn up to ${U.money(best.income)}/s</div>
         <div class="minis">${thumbs}</div></div>
         <div class="gBtn">${btn}</div></div>`;
@@ -193,15 +195,6 @@ const UI = {
   /* ---------- Shop ---------- */
   render_shop() {
     const best = Math.max(...S.gardens);
-    if (this.tab === 'eggs') {
-      return `<p class="note">Eggs hatch instantly with your pet luck. Golden Eggs have <b>3x luck</b>. Drops in gardens are usually luckier because of depth and gifts!</p>` +
-        S.gardens.slice().sort((a, b) => a - b).map(i => {
-          const G = GARDENS[i];
-          return `<div class="row"><div class="rowIcon" style="background:${U.hex(G.accent)}">🥚</div><div class="rowInfo"><b>${G.name} Egg</b><span>Hatches pets from ${G.name}</span></div>
-          <button class="btn green" data-act="egg" data-arg="${i}" ${S.money >= G.eggPrice ? '' : 'disabled'}>${U.money(G.eggPrice)}</button>
-          <button class="btn gold" data-act="golden" data-arg="${i}" ${S.money >= G.eggPrice * 6 ? '' : 'disabled'}>✨ Golden ${U.money(G.eggPrice * 6)}</button></div>`;
-        }).join('');
-    }
     if (this.tab === 'boosts') {
       return SHOP.boosts.map(b => {
         const price = boostPrice(b, best), left = (S.boosts[b.id] - Date.now()) / 1000;
@@ -226,19 +219,32 @@ const UI = {
       }).join('');
   },
 
-  /* ---------- Upgrades ---------- */
+  /* ---------- Push-up styles (free, unlock with strength) ---------- */
   render_upgrades() {
-    return `<p class="note">Buy new push-up styles to earn more XP and cash per rep. Stations in later gardens multiply XP. Current: <b>${EXERCISES[S.exercise].n}</b></p>` +
+    return `<p class="note">Styles are just for looks: your <b>pad</b> decides XP and cash per rep. New styles unlock as you get stronger. Current: <b>${EXERCISES[S.exercise].n}</b></p>` +
       EXERCISES.map((ex, i) => {
-        const own = S.exercises.includes(i), cur = S.exercise === i, lvlOk = S.level >= ex.level;
-        let btn;
-        if (cur) btn = '<button class="btn" disabled>Equipped ✔</button>';
-        else if (own) btn = `<button class="btn blue" data-act="useEx" data-arg="${i}">Equip</button>`;
-        else if (!lvlOk) btn = `<button class="btn" disabled>🔒 Level ${ex.level}</button>`;
-        else btn = `<button class="btn green" data-act="buyEx" data-arg="${i}" ${S.money >= ex.price ? '' : 'disabled'}>${U.money(ex.price)}</button>`;
+        const own = S.exercises.includes(i), cur = S.exercise === i;
+        const btn = cur ? '<button class="btn" disabled>Using ✔</button>' : own ? `<button class="btn blue" data-act="useEx" data-arg="${i}">Use</button>` : `<button class="btn" disabled>🔒 ${U.num(strengthForLevel(ex.level))} 💪</button>`;
         return `<div class="row ${cur ? 'cur' : ''}"><div class="rowIcon num">${i + 1}</div>
-          <div class="rowInfo"><b>${ex.n}</b><span>+${U.num(ex.xp)} XP • +${U.money(ex.cash)} per rep • Lv ${ex.level}</span></div>${btn}</div>`;
+          <div class="rowInfo"><b>${ex.n}</b><span>${own ? 'Unlocked' : 'Unlocks at ' + U.num(strengthForLevel(ex.level)) + ' strength'}</span></div>${btn}</div>`;
       }).join('');
+  },
+
+  /* ---------- Pad upgrade (opened by holding E on the pad button) ---------- */
+  render_pad() {
+    const gi = this.padGarden || 0, G = GARDENS[gi], tier = Game.padTier(gi), cur = PADS[tier], nxt = PADS[tier + 1];
+    const sw = P => `<div class="padSw" style="--a:${U.hex(P.top)};--b:${U.hex(P.base)}"></div>`;
+    const stat = P => `+${U.num(Math.round(P.xp * G.xpMult))} XP • +${U.money(P.cash * G.xpMult)} per rep`;
+    let html = `<p class="note">${G.name} push-up pad • Tier <b>${tier + 1}/${PADS.length}</b></p>
+      <div class="padRow"><div class="padCard">${sw(cur)}<b>${cur.n}</b><span>${stat(cur)}</span><i>Now</i></div>`;
+    if (nxt) {
+      const price = padPrice(tier + 1, gi);
+      html += `<div class="padArrow">➜</div><div class="padCard next">${sw(nxt)}<b>${nxt.n}</b><span>${stat(nxt)}</span><i>Next</i></div></div>
+        <div class="padBuy"><button class="btn green big" data-act="padBuy" data-arg="${gi}" ${S.money >= price ? '' : 'disabled'}>Buy ${U.money(price)}</button>
+        ${S.money < price ? `<div class="note">You need ${U.money(price - S.money)} more</div>` : ''}</div>`;
+    } else html += `</div><div class="padBuy"><button class="btn" disabled>⭐ This pad is maxed</button></div>`;
+    html += `<div class="padTiers">${PADS.map((P, i) => `<div class="padDot ${i <= tier ? 'on' : ''}" title="${P.n}" style="--a:${U.hex(P.top)}"></div>`).join('')}</div>`;
+    return html;
   },
 
   /* ---------- Leaderboard ---------- */
@@ -248,15 +254,15 @@ const UI = {
     Leaderboard.fetch(cat, me).then(rows => {
       if (this.open !== 'leaderboard' || this.tab !== cat) return;
       const rank = rows.findIndex(r => r.id === me.id) + 1;
-      const fmt = r => cat === 'money' ? U.money(r.money) : cat === 'xp' ? U.num(r.xp) + ' XP' : cat === 'pets' ? r.pets + ' pets' : 'Lv ' + r.level;
+      const fmt = r => cat === 'money' ? U.money(r.money) : cat === 'xp' ? U.num(r.xp) + ' XP' : cat === 'pets' ? r.pets + ' pets' : U.num(strengthForLevel(r.level)) + ' 💪';
       const tier = rank === 1 ? '👑 Champion' : rank <= 3 ? '🥇 Elite' : rank <= 8 ? '🥈 Pro' : '🥉 Rookie';
       const list = rows.slice(0, 15).map((r, i) => `<div class="lrow ${r.id === me.id ? 'me' : ''}"><span class="lrank">${['🥇', '🥈', '🥉'][i] || '#' + (i + 1)}</span><span class="lname">${U.esc(r.name)}</span><span class="lval">${fmt(r)}</span></div>`).join('');
       const el = $('lbList');
       if (el) el.innerHTML = `<div class="bar"><div class="pill">Your rank <b>#${rank}</b> of ${rows.length}</div><div class="pill">${tier}</div></div>${list}` +
         (rank > 15 ? `<div class="lrow me"><span class="lrank">#${rank}</span><span class="lname">${U.esc(me.name)}</span><span class="lval">${fmt(me)}</span></div>` : '');
     });
-    const labels = { level: 'Highest levels', money: 'Most money earned', pets: 'Most pets discovered', xp: 'Most XP earned' };
-    return `<p class="note">${labels[cat]}. ${CONFIG.LEADERBOARD_API_URL ? 'Online leaderboard.' : 'Local leaderboard with rival players. The game is ready for an online server (see README).'}</p><div id="lbList">Loading…</div>`;
+    const labels = { level: 'Strongest players', money: 'Most money earned', pets: 'Most pets discovered', xp: 'Most XP earned' };
+    return `<p class="note">${labels[cat]}. ${Net.online ? '🌐 Online leaderboard (all servers).' : 'Offline: local leaderboard with rival players. It goes online when the game server is reachable.'}</p><div id="lbList">Loading…</div>`;
   },
 
   /* ---------- Settings ---------- */
@@ -269,6 +275,7 @@ const UI = {
       <div class="set"><label>Graphics quality</label><select id="setQuality">${['low', 'medium', 'high'].map(q => `<option ${st.quality === q ? 'selected' : ''}>${q}</option>`).join('')}</select></div>
       <div class="set"><label>Camera sensitivity</label><input type="range" id="setSens" min="0.3" max="2.5" step="0.1" value="${st.sens}"></div>
       <div class="set"><label>Invert camera Y</label><button class="tog ${st.invertY ? 'on' : ''}" id="setInvert">${st.invertY ? 'ON' : 'OFF'}</button></div>
+      <div class="set"><label>Server</label><span class="note" style="margin:0">${Net.statusText()}</span>${Net.online ? '<button class="btn blue" id="setHop">🔀 Switch server</button>' : ''}</div>
       <div class="set"><label>Progress</label><button class="btn blue" id="setSave">💾 Save now</button></div>
       <div class="set"><label>Backup (move progress to another device)</label><button class="btn" id="setExport">📋 Show / copy save code</button></div>
       <div class="set" id="backupBox" style="display:none;flex-direction:column;align-items:stretch">
@@ -283,7 +290,7 @@ const UI = {
   bindSettings() {
     const st = S.settings;
     const tog = (id, key, fn) => $(id).onclick = () => { st[key] = !st[key]; Sound.play('click'); fn && fn(st[key]); Game.save(); this.render(); };
-    $('setName').onchange = e => { S.name = (e.target.value || 'Player').replace(/[<>]/g, '').slice(0, 16); Game.save(); this.toast('Name saved!'); };
+    $('setName').onchange = e => { S.name = (e.target.value || 'Player').replace(/[<>]/g, '').slice(0, 16); Game.save(); Net.sendInfo(); Net.refreshPlots(); this.toast('Name saved!'); };
     tog('setSound', 'sound', v => { Sound.enabled = v; });
     tog('setMusic', 'music', v => Sound.setMusic(v));
     tog('setShadows', 'shadows', () => World.setQuality(st.quality, st.shadows));
@@ -291,6 +298,7 @@ const UI = {
     $('setQuality').onchange = e => { st.quality = e.target.value; World.setQuality(st.quality, st.shadows); Game.resize(); Game.save(); };
     $('setSens').oninput = e => { st.sens = +e.target.value; };
     $('setSens').onchange = () => Game.save();
+    if ($('setHop')) $('setHop').onclick = () => { Net.hop(); this.close(); };
     $('setSave').onclick = () => { Game.save(); Sound.play('coin'); this.toast('💾 Progress saved!'); };
     $('setExport').onclick = () => {
       Game.save();
@@ -333,11 +341,6 @@ const UI = {
       case 'sellCommons': Game.sellCommons(); break;
       case 'teleport': this.close(); Game.teleport(+arg); return;
       case 'unlock': Game.unlockGarden(+arg); break;
-      case 'egg': case 'golden': {
-        const G = GARDENS[+arg], price = act === 'golden' ? G.eggPrice * 6 : G.eggPrice;
-        if (!Game.spend(price)) return;
-        this.close(); Game.exitPushups(); Drop.start(+arg, act); return;
-      }
       case 'boost': {
         const b = SHOP.boosts.find(x => x.id === arg);
         if (!Game.spend(boostPrice(b, Math.max(...S.gardens)))) return;
@@ -354,13 +357,8 @@ const UI = {
         if (S.slots >= s.slots || !Game.spend(s.price)) return;
         S.slots = s.slots; Sound.play('buy'); this.toast(`🐾 You can now equip ${s.slots} pets!`, '#5fe06a'); Game.equipBest(true); break;
       }
-      case 'buyEx': {
-        const i = +arg, ex = EXERCISES[i];
-        if (S.level < ex.level || S.exercises.includes(i) || !Game.spend(ex.price)) return;
-        S.exercises.push(i); S.exercise = i; Sound.play('buy'); this.toast(`💪 Learned ${ex.n}!`, '#5fe06a'); Game.updatePushHud(); break;
-      }
-      case 'adm': Admin.action(arg); return;
-      case 'useEx': S.exercise = +arg; Game.updatePushHud(); break;
+      case 'useEx': S.exercise = +arg; Game.updatePushHud(); Net.sendInfo(); break;
+      case 'padBuy': Game.buyPad(+arg); break;
     }
     Game.save();
     this.render();

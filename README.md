@@ -1,7 +1,7 @@
 # 🌱 Push-Up Gardens Simulator
 
 A colorful, smooth-shaded **3D simulator game** that runs in any modern browser on **PC, iPad and phones**.
-Do push-ups to level up, drop eggs deep into the ground for luck, hatch and collect **50 pets**,
+Play with up to 6 people per server. Do push-ups to get stronger, drop eggs deep into the ground for luck, hatch and collect **50 pets**,
 unlock **8 gardens** and climb the leaderboards.
 
 **Play it now:** open `index.html` in a browser. It is a single, self-contained file with Three.js built in:
@@ -18,27 +18,31 @@ no install, no internet and no server needed.
 | Look around | Drag with the mouse | Drag on the right side |
 | Zoom | Mouse wheel | Pinch |
 | Jump | `Space` | **JUMP** button |
-| Interact (push-up mat, harvest, unlock, shops) | `E` or the blue button | Blue action button |
+| Interact (push-up mat, unlock, shops) | `E` or the blue button | Blue action button |
+| Buy a pad upgrade | Stand on the green button, **hold `E`** | Stand on it, **hold** the blue button |
 | Drop an egg | `Q` or **DROP!** | **DROP!** |
 | Do a push-up | `Space` / hold **PUSH!** | Tap or hold **PUSH!** |
-| Menus | `P` pets, `X` dex, `G` gardens, `B` shop, `U` upgrades, `L` leaderboard, `Esc` close | Side buttons |
+| Menus | `P` pets, `X` dex, `G` gardens, `B` shop, `U` push-up styles, `L` leaderboard, `Esc` close | Side buttons |
 
 ### The game loop
-1. **Push-ups → XP and levels.** Walk onto a garden's push-up mat and press *Do Push-ups*. Each rep earns XP and cash.
-   Later gardens have stronger stations (up to **12x XP**). Every level gives **+2 Power** and a cash reward.
-2. **DROP! → pets.** Stop the power meter in the gold **PERFECT** zone. Your egg digs through 5 soil layers:
-   the deeper it goes, the more luck it gets. Tap the 🎁 gifts while it falls for **2x luck** each.
-   Then it hatches with a rarity reveal (Common → Secret).
-3. **Pets → money.** Equipped pets follow you, earn **$ every second** (even a little while offline) and add **luck**.
-   Your pets from each garden also live in that garden's pet pen.
-4. **Save up → unlock.** Spend money on new gardens, push-up styles, eggs, potions, perks and pet slots.
-5. **Crops.** Every garden has 6 crop plots. Harvest them when they're ripe for extra money.
+1. **Spawn on your plot.** Every server has 6 players, one per plot. You spawn on your plot with your name floating
+   above it, and you can see everyone else walk, jump, do push-ups and show off their pets. Rare hatches are announced to the server.
+2. **Push-ups → strength.** Walk onto a garden's push-up pad and press *Do Push-ups*. Each rep earns XP and cash.
+   Every level gives **+3 💪 Strength** (shown top left) and a cash reward. Strength makes your egg throws go deeper.
+3. **Upgrade the pad.** Next to each pad is a glowing button with the price above it. Stand on it and **hold E**
+   (or hold the action button) to open the upgrade menu. There are 20 pads per garden (Yoga Mat → Cosmic Pad); each gives more XP and cash per rep.
+   Push-up *styles* are free and only change the look; new ones unlock as you get stronger.
+4. **DROP! → pets.** Drops are free and eggs can't be bought: **your egg levels up every 3 levels** (more luck and a fancier shell).
+   Stop the power meter in the gold **PERFECT** zone; the egg digs through 5 soil layers. Each dig hides
+   **no gift (25%), one gift (50%) or two gifts (25%)**: tap them for **2x luck** each. Then it hatches (Common → Secret).
+5. **Pets → money.** Equipped pets follow you, earn **$ every second** (even a little while offline) and add **luck**.
+6. **Save up → unlock** new gardens, potions, perks and pet slots.
 
 ## What's included
 
-- **8 gardens**, all built on **one shared layout**: the same 6 crop plots (same size and spacing), paths, push-up mat,
+- **8 gardens**, all built on **one shared layout**: the same 6 player plots (same size and spacing), paths, push-up mat,
   drop zone, pet pen, gate, lamps, flower beds and tree ring sit in exactly the same places in every garden.
-  Only the theme changes: ground, trees, bushes, flowers, lamps, colors, centrepiece, landmark, crop and soil layers:
+  Only the theme changes: ground, trees, bushes, flowers, lamps, colors, centrepiece, landmark and soil layers:
   Sunny Meadow · Candy Cane Grove · Mushroom Hollow · Desert Oasis · Coral Lagoon · Lava Gardens · Crystal Cavern · Cosmic Garden.
 - **A detailed player character**: smooth sculpted body and face (glossy eyes that blink, brows, smile), and blended
   idle (breathing, looking around), walk and run (leans into turns), jump, fall and landing-squash animations.
@@ -46,12 +50,12 @@ no install, no internet and no server needed.
   blink, wag their tails and have one of 5 **personalities** (Playful, Sleepy, Proud, Shy, Hyper) that decides their idle tricks.
   **7 rarities** (Common, Uncommon, Rare, Epic, Legendary, Mythical, Secret),
   luck bonuses, income, inventory, equip/unequip, *Equip Best*, selling, a hatch animation and a **Pet Dex**.
-- **20 push-up upgrades**, each with its own animation (knee, wide, diamond, incline, decline, clap, spiderman, archer,
+- **20 pad upgrades per garden** (Yoga Mat → Cosmic Pad) bought at an in-world button, plus **20 free push-up styles**, each with its own animation (knee, wide, diamond, incline, decline, clap, spiderman, archer,
   pike, hindu, superman, typewriter, one-arm, fingertip, double/triple clap, handstand, planche, cosmic one-finger).
-  Each one has a level requirement and a price, and increases XP and cash per rep.
-- **Economy:** money counter with income per second, eggs, golden eggs, 2x XP/Luck/Money potions, perks (Speed Sneakers,
-  Auto Push-ups, Sprinkler Kit, Gift Magnet, Spring Boots), pet slots 3 → 8, offline earnings.
-- **Leaderboards:** Highest Level, Most Money, Most Pets and Most XP, with your rank and tier. There is also a 3D leaderboard board in the plaza.
+  Pads decide XP and cash per rep; styles unlock with strength and only change the look.
+- **Economy:** money counter with income per second, free drops with an egg that levels up with you, 2x XP/Luck/Money potions, perks (Speed Sneakers,
+  Auto Push-ups, Pet Treats, Gift Magnet, Spring Boots), pet slots 3 → 8, offline earnings.
+- **Leaderboards:** Strongest, Most Money, Most Pets and Most XP, with your rank and tier. There is also a 3D leaderboard board in the plaza.
 - **Settings:** name, sound, music, shadows, graphics quality, camera sensitivity, invert Y, save now,
   copy/load save code (backup between devices), reset progress.
 - **Automatic saving** to `localStorage` every 5 seconds and whenever the tab is hidden or closed.
@@ -69,7 +73,7 @@ https://spaghettimustache.github.io/push-up-gardens/?=owner
 `?owner`, `?role=owner` and `#owner` work too. The secret part is removed from the address bar, and a 👑 **ADMIN**
 button appears in the HUD (it stays after reloads until you press *Leave owner mode*). The panel can:
 add money, add levels, set XP and luck multipliers, force the rarity of every hatch, change walk speed, fly
-(hold Space / Jump), make crops grow instantly, unlock all gardens, push-ups, pet slots, perks and boosts,
+(hold Space / Jump), unlock all gardens, max all pads, all styles, pet slots, perks and boosts,
 drop free eggs, give any pet (or one of each) and complete the Dex.
 
 > There are no accounts or servers behind the game, so owner mode is stored in the browser save. Anyone who
@@ -99,10 +103,11 @@ src/
   js/drop.js               ← particles, drop meter → 3D throw → 3D dig tunnel → hatch sequence
   js/ui.js                 ← HUD + every menu
   js/admin.js              ← owner panel (?=owner link)
+  js/net.js                ← multiplayer client (other players, plots, name tags)
   js/main.js               ← game state, input, camera, economy, main loop
 vendor/three.min.js        ← Three.js r158 (MIT, see vendor/three.LICENSE)
 tools/build.mjs            ← bundles everything into index.html
-tools/leaderboard-server.mjs ← optional online leaderboard server (no dependencies)
+tools/server.mjs           ← multiplayer + online leaderboard server (no dependencies)
 render.yaml, Dockerfile    ← one-click deploy files for the leaderboard server
 .github/workflows/pages.yml  ← auto-publish to GitHub Pages
 ```
@@ -143,27 +148,26 @@ Any static web host (Netlify, Vercel, Cloudflare Pages, your own server) works: 
 ### Add to an iPhone or iPad home screen
 Open the published link in Safari → Share → **Add to Home Screen**. It then launches full screen.
 
-## Online leaderboard (optional)
-The game ships with a working **local** leaderboard with rival players. To make it online, host the small
-server in `tools/leaderboard-server.mjs` (plain Node.js, no packages) and point the game at it.
+## Multiplayer server (and online leaderboard)
+`tools/server.mjs` is the game server: plain Node.js, no packages. It runs the multiplayer servers (6 players each,
+one per plot) and the online leaderboard. The game connects to `CONFIG.SERVER_URL` in `src/js/data.js`
+(`https://pushup-gardens-spaghetti.onrender.com`). If it can't reach the server it keeps working offline
+(chip under the strength badge says *Offline*) and keeps retrying.
 
-**1. Host the server** (pick one):
-- **Render** (free tier available): push this repo to GitHub → Render dashboard → **New → Blueprint** → choose the repo.
-  `render.yaml` sets everything up. Your URL looks like `https://push-up-gardens-leaderboard.onrender.com`.
-  Free instances sleep when idle (the first request takes a few seconds) and **lose their scores on redeploy**.
-  To keep scores, use a paid instance with a disk (see the comments in `render.yaml`).
-- **Fly.io / Railway / any Docker host:** the `Dockerfile` builds the server. Mount a volume at `/data` so scores persist
-  (`fly launch`, then `fly volumes create data` and mount it at `/data`).
-- **Your own computer or VPS:** `node tools/leaderboard-server.mjs` (port 8787, or set `PORT`). Set `DATA_FILE` to choose where scores are saved.
+**Host it on Render (free), one click:**
+[Deploy to Render](https://render.com/deploy?repo=https://github.com/Spaghettimustache/Jamangocopy.github.io)
+→ sign in → **Apply**. `render.yaml` sets everything up. Then open `https://pushup-gardens-spaghetti.onrender.com/health`:
+it should show `{"ok":true,...}`. If Render gives the service a different address, put it in `CONFIG.SERVER_URL`,
+run `node tools/build.mjs` and publish the new `index.html`.
+Free instances sleep after 15 minutes with nobody playing, and the first player then waits about a minute.
+Their disk is wiped on redeploy, so leaderboard scores can reset (use a paid instance with a disk to keep them).
 
-Check it works by opening `https://YOUR-SERVER/health`: it should show `{"ok":true,...}`.
+Other hosts: the `Dockerfile` runs the server on Fly.io, Railway or any Docker host (mount a volume at `/data`).
+On your own machine: `node tools/server.mjs` (port 8787), then open the game with `?server=http://localhost:8787`.
 
-**2. Connect the game:** in `src/js/data.js` set `LEADERBOARD_API_URL: 'https://YOUR-SERVER'`, run `node tools/build.mjs`
-and publish the new `index.html`. The leaderboard menu will say *Online leaderboard*.
-
-API: `POST /scores` with `{id,name,level,money,pets,xp}`, `GET /scores?cat=level|money|pets|xp`, `GET /health`.
-If the server can't be reached, the game falls back to the local board. The server limits each IP to 30 score posts a minute.
-Scores are sent from the browser, so anyone could send fake numbers. Before running a public, competitive board, add accounts or server-side validation.
+API: WebSocket at `/ws` (see the top of `tools/server.mjs`), `POST /scores`, `GET /scores?cat=level|money|pets|xp`,
+`GET /servers`, `GET /health`. Owner-mode players are kept off the shared leaderboard.
+Everything is sent from browsers, so anyone could send fake numbers: treat the board as for fun.
 
 ## Credits
 Game code: written for this project. 3D engine: [three.js](https://threejs.org) r158 (MIT License).

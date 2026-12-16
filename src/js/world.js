@@ -8,7 +8,7 @@
 const LAYOUT = {
   R: 26,
   station: [-11, 7.5], drop: [11, 7.5], pen: [11.5, -9, 6],
-  plotX: [-16, -11, -6], plotZ: [-6, -11], plotSize: 4, cropSpots: [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]],
+  plotX: [-16, -11, -6], plotZ: [-6, -11], plotSize: 4, padBtn: [-11, 12.6],
   treeAngles: [30, 50, 70, 110, 130, 150, 210, 230, 250, 290, 310, 330], treeRadius: 23,
   lamps: [[-3.4, 11], [3.4, 11], [-3.4, 18], [3.4, 18], [-16, 2.9], [16, 2.9]],
   beds: [[-17, 11], [17, 11]],
@@ -17,6 +17,9 @@ const LAYOUT = {
   back: [0, -19.5],
   centerR: 6.5,
 };
+
+// colour of each player plot (and of that player's shirt)
+const PLOT_COLORS = [0x2f7dff, 0xff4d6d, 0x2fb14a, 0xffb000, 0xb15cff, 0x18c2c9];
 
 /* Theme = only the look. Slots come from LAYOUT. */
 const THEMES = {
@@ -98,6 +101,34 @@ const World = {
     if (Math.abs(r - this.ratio) > 0.01) { this.ratio = r; this.renderer.setPixelRatio(r); }
   },
 
+  /* ---------- player plots and pads ---------- */
+  // name: player name on plot k (null = empty); you: true for your own plot
+  setPlotName(k, name, you) {
+    const key = (name || '') + (you ? '*' : '');
+    this.gardens.forEach(g => {
+      const pl = g.plots[k]; if (!pl || pl.name === key) return; pl.name = key;
+      this.drawSprite(pl.label, name ? [{ t: (you ? '⭐ ' : '') + name, size: 50, c: you ? '#ffe14d' : '#ffffff' }] : [{ t: 'Empty plot', size: 44, c: '#cfd6e6' }]);
+    });
+  },
+  setPad(gi, tier) {
+    const g = this.gardens[gi], st = g.station, P = PADS[tier];
+    if (st.tier === tier) return; st.tier = tier;
+    st.padTop.material.color.setHex(P.top); st.padBase.material.color.setHex(P.base);
+    st.padTop.material.metalness = tier >= 6 ? 0.45 : 0; st.padTop.material.roughness = tier >= 6 ? 0.28 : 0.6;
+    st.padTop.material.emissive.setHex(P.glow ? P.top : 0); st.padTop.material.emissiveIntensity = P.glow ? 0.25 : 0;
+    st.padRim.visible = P.glow; st.padRim.material.color.setHex(P.base); st.padRim.material.emissive.setHex(P.base);
+    this.drawSprite(st.label, [{ t: '💪 ' + P.n.toUpperCase(), c: '#ffe14d' }, { t: `+${U.num(Math.round(P.xp * GARDENS[gi].xpMult))} XP per rep`, size: 38, c: '#7ff6ff' }]);
+  },
+  // state: 'buy' (can afford), 'poor', 'max'
+  setPadButton(gi, tier, state) {
+    const b = this.gardens[gi].padBtn, key = tier + state;
+    if (b.key === key) return; b.key = key;
+    const col = state === 'max' ? 0xffd23f : state === 'buy' ? 0x5fe06a : 0xff5a5a;
+    b.top.material.color.setHex(col); b.top.material.emissive.setHex(col); b.ring.material.color.setHex(col);
+    if (state === 'max') this.drawSprite(b.label, [{ t: '⭐ MAX PAD', c: '#ffe14d' }, { t: PADS[tier].n, size: 40 }]);
+    else this.drawSprite(b.label, [{ t: '⬆ ' + PADS[tier + 1].n, size: 40 }, { t: U.money(padPrice(tier + 1, gi)), size: 54, c: state === 'buy' ? '#7dff7a' : '#ff8f8f' }]);
+  },
+
   /* ---------- helpers ---------- */
   mesh(geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, parent) {
     const m = new THREE.Mesh(typeof geo === 'string' ? GEO[geo] : geo, typeof mat === 'number' ? MAT.solid(mat) : mat);
@@ -132,7 +163,7 @@ const World = {
       x.font = `900 ${size}px "Trebuchet MS", "Arial Rounded MT Bold", Arial, sans-serif`;
       x.lineWidth = 8; x.strokeStyle = 'rgba(0,0,0,0.6)'; x.lineJoin = 'round';
       const y = c.height * (i + 0.5) / n + (n === 1 ? 2 : 0);
-      x.strokeText(ln.t, c.width / 2, y); x.fillStyle = ln.c || '#fff'; x.fillText(ln.t, c.width / 2, y);
+      x.strokeText(ln.t, c.width / 2, y, c.width - 40); x.fillStyle = ln.c || "#fff"; x.fillText(ln.t, c.width / 2, y, c.width - 40);
     });
     sp.userData.tex.needsUpdate = true;
   },
@@ -536,8 +567,10 @@ const World = {
     // ---- push-up station (same in every garden) ----
     const sp = L(LAYOUT.station[0], LAYOUT.station[1]);
     const st = new THREE.Group(); st.position.copy(sp); st.rotation.y = ang + Math.PI / 2; this.scene.add(st);
-    this.mesh(rbKey(4.4, 0.24, 6.2, 0.1, 2), 0x2f3140, 0, 0.18, 0, 1, 1, 1, st);
-    this.mesh(rbKey(3.7, 0.06, 5.5, 0.03, 1), MAT.solid(G.accent, { roughness: 0.6 }), 0, 0.31, 0, 1, 1, 1, st);
+    const padBase = this.mesh(rbKey(4.4, 0.24, 6.2, 0.1, 2), new THREE.MeshStandardMaterial({ color: 0x2f3140, roughness: 0.7 }), 0, 0.18, 0, 1, 1, 1, st);
+    const padTop = this.mesh(rbKey(3.7, 0.06, 5.5, 0.03, 1), new THREE.MeshStandardMaterial({ color: G.accent, roughness: 0.6 }), 0, 0.31, 0, 1, 1, 1, st);
+    const padRim = this.mesh(new THREE.TorusGeometry(1, 0.06, 6, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 0 }), 0, 0.34, 0, 2.65, 3.85, 1, st);
+    padRim.rotation.set(Math.PI / 2, 0, Math.PI / 4); padRim.visible = false; padRim.castShadow = false;
     this.mesh(rbKey(3.7, 0.02, 0.14, 0.01, 1), 0xffffff, 0, 0.35, 0, 1, 1, 1, st);
     [[-1.7, 2.7], [1.7, 2.7]].forEach(([px, pz]) => {
       const kb = this.mesh('sphere', MAT.solid(0x1d1d25, { roughness: 0.35, metalness: 0.4 }), px, 0.62, pz, 0.62, 0.58, 0.62, st);
@@ -546,13 +579,25 @@ const World = {
     const sign = this.board('PUSH-UPS', `${G.xpMult}x XP`, 0x3d9bff, 2.6, 1.0);
     sign.position.set(0, 1.6, -3.4); st.add(sign);
     this.mesh('cyl', 0x4a4a58, -0.9, 0.7, -3.45, 0.12, 1.4, 0.12, st); this.mesh('cyl', 0x4a4a58, 0.9, 0.7, -3.45, 0.12, 1.4, 0.12, st);
-    const stLabel = this.textSprite([{ t: '💪 PUSH-UPS', c: '#ffe14d' }, { t: `${G.xpMult}x XP`, size: 40, c: '#7ff6ff' }], { w: 420, h: 150, scale: 4.2 });
+    const stLabel = this.textSprite([{ t: '💪 PUSH-UPS', c: '#ffe14d' }, { t: `${G.xpMult}x XP`, size: 40, c: '#7ff6ff' }], { w: 460, h: 150, scale: 4.4 });
     stLabel.position.set(sp.x, 5.2, sp.z); this.scene.add(stLabel);
     this.animated.push(t => { stLabel.position.y = 5.2 + Math.sin(t * 2 + i) * 0.2; });
     const ringMark = new THREE.Mesh(new THREE.RingGeometry(3.6, 3.95, 48), new THREE.MeshBasicMaterial({ color: G.accent, transparent: true, opacity: 0.6, side: THREE.DoubleSide, toneMapped: false }));
     ringMark.rotation.x = -Math.PI / 2; ringMark.position.set(sp.x, 0.13, sp.z); this.scene.add(ringMark);
     this.animated.push(t => { ringMark.material.opacity = 0.35 + Math.sin(t * 3) * 0.25; });
-    g.station = { pos: sp, yaw: ang + Math.PI / 2, group: st, label: stLabel };
+    g.station = { pos: sp, yaw: ang + Math.PI / 2, group: st, label: stLabel, padBase, padTop, padRim, tier: -1 };
+    this.animated.push(t => { if (g.station.tier === 18) padTop.material.color.setHSL((t * 0.15) % 1, 0.8, 0.62); if (padRim.visible) padRim.material.emissiveIntensity = 0.6 + Math.sin(t * 3 + i) * 0.3; });
+
+    // ---- pad upgrade button: stand on it and hold E ----
+    const bp = L(LAYOUT.padBtn[0], LAYOUT.padBtn[1]);
+    Batch.add('cyl', bp.x, 0.12, bp.z, 2.3, 0.24, 2.3, 0, 0x2f3140, 'stone');
+    const btnTop = this.mesh(new THREE.CylinderGeometry(0.85, 0.92, 0.22, 32), new THREE.MeshStandardMaterial({ color: 0x5fe06a, roughness: 0.35, emissive: 0x5fe06a, emissiveIntensity: 0.25 }), bp.x, 0.33, bp.z);
+    const btnRing = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.4, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, toneMapped: false }));
+    btnRing.rotation.x = -Math.PI / 2; btnRing.position.set(bp.x, 0.26, bp.z); this.scene.add(btnRing);
+    const btnLabel = this.textSprite([{ t: 'Upgrade pad' }, { t: '$0', size: 46 }], { w: 400, h: 150, scale: 3.4 });
+    btnLabel.position.set(bp.x, 2.6, bp.z); btnLabel.userData.far = 70; this.scene.add(btnLabel);
+    this.animated.push(t => { btnLabel.position.y = 2.6 + Math.sin(t * 2.4 + i) * 0.15; btnRing.material.opacity = 0.3 + Math.sin(t * 4) * 0.2; });
+    g.padBtn = { pos: bp, top: btnTop, ring: btnRing, label: btnLabel, key: '' };
     g.station.bench = this.mesh(rbKey(1, 1, 1, 0.12, 1), MAT.get('wood').clone(), 0, 0.35, 0, 1.6, 0.7, 0.9, st);
     g.station.bench.material.color.set(0x9c6b3a); g.station.bench.visible = false;
 
@@ -565,31 +610,28 @@ const World = {
     const dropRing = new THREE.Mesh(new THREE.RingGeometry(2.0, 2.4, 40), new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.6, side: THREE.DoubleSide, toneMapped: false }));
     dropRing.rotation.x = -Math.PI / 2; dropRing.position.set(dp.x, 0.17, dp.z); this.scene.add(dropRing);
     this.animated.push(t => { const s = 1 + (t * 0.6 % 1) * 0.35; dropRing.scale.set(s, s, s); dropRing.material.opacity = 0.7 * (1 - (t * 0.6 % 1)); });
-    const dropLabel = this.textSprite([{ t: '🥚 DROP ZONE', c: '#ffb92e' }, { t: G.dropCost ? 'Drop: ' + U.money(G.dropCost) : 'Drop: FREE', size: 38 }], { w: 420, h: 150, scale: 4.2 });
+    const dropLabel = this.textSprite([{ t: '🥚 DROP ZONE', c: '#ffb92e' }, { t: 'FREE drops!', size: 38 }], { w: 420, h: 150, scale: 4.2 });
     dropLabel.position.set(dp.x, 4.4, dp.z); this.scene.add(dropLabel);
     this.animated.push(t => { dropLabel.position.y = 4.4 + Math.sin(t * 2 + i + 1) * 0.2; });
     g.drop = { pos: dp };
 
-    // ---- 6 identical crop plots ----
-    const crops = new THREE.InstancedMesh(GEO.sphereLo, MAT.solid(0xffffff, { roughness: 0.4 }), 24);
-    const stems = new THREE.InstancedMesh(GEO.cone6, MAT.solid(0x3fae3f, { roughness: 0.7 }), 24);
-    crops.castShadow = true; stems.castShadow = true;
-    crops.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(24 * 3), 3);
-    this.scene.add(crops); this.scene.add(stems);
-    g.crops = crops; g.stems = stems;
+    // ---- 6 player plots: every player in a server spawns on their own plot, with their name above it ----
     const S2 = LAYOUT.plotSize;
     let k = 0;
     LAYOUT.plotZ.forEach(lz => LAYOUT.plotX.forEach(lx => {
-      const p = L(lx, lz);
-      Batch.add(rbKey(S2 - 0.3, 0.3, S2 - 0.3, 0.1, 1), p.x, 0.2, p.z, 1, 1, 1, ang, 0x6b4423, 'soil');
-      [[0, S2 / 2], [0, -S2 / 2]].forEach(([ox, oz]) => { const q = L(lx + ox, lz + oz); Batch.add(rbKey(S2 + 0.3, 0.4, 0.3, 0.1, 1), q.x, 0.24, q.z, 1, 1, 1, ang, G.fence, 'wood'); });
-      [[S2 / 2, 0], [-S2 / 2, 0]].forEach(([ox, oz]) => { const q = L(lx + ox, lz + oz); Batch.add(rbKey(0.3, 0.4, S2 - 0.3, 0.1, 1), q.x, 0.24, q.z, 1, 1, 1, ang, G.fence, 'wood'); });
-      const spots = LAYOUT.cropSpots.map(([sx, sz]) => L(lx + sx, lz + sz, 0.35));
-      g.plots.push({ pos: p, spots, k: k++ });
+      const p = L(lx, lz), col = PLOT_COLORS[k];
+      Batch.add(rbKey(S2, 0.3, S2, 0.12, 1), p.x, 0.15, p.z, 1, 1, 1, ang, G.path, 'stone');
+      Batch.add(rbKey(S2 - 0.7, 0.08, S2 - 0.7, 0.04, 1), p.x, 0.32, p.z, 1, 1, 1, ang, col, 'shiny');
+      Batch.add('cyl', p.x, 0.37, p.z, 1.3, 0.04, 1.3, 0, 0xffffff, 'shiny');
+      [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([ox, oz]) => {
+        const q = L(lx + ox * (S2 / 2 - 0.25), lz + oz * (S2 / 2 - 0.25));
+        Batch.add(rbKey(0.32, 0.9, 0.32, 0.08, 1), q.x, 0.6, q.z, 1, 1, 1, ang, G.fence, 'wood');
+        Batch.add('sphereLo', q.x, 1.12, q.z, 0.38, 0.38, 0.38, 0, col, 'shiny');
+      });
+      const label = this.textSprite([{ t: 'Empty plot', size: 44, c: '#cfd6e6' }], { w: 420, h: 110, scale: 3.4, bgTop: 'rgba(30,36,60,0.75)', bgBot: 'rgba(20,24,40,0.75)' });
+      label.position.set(p.x, 3.4, p.z); label.userData.far = 60; this.scene.add(label);
+      g.plots.push({ pos: p, k: k++, label, name: null });
     }));
-    const plotLabel = this.textSprite([{ t: G.cropName }], { w: 512, h: 96, scale: 4.4 });
-    const pl = L(-11, -8.5, 3.2); plotLabel.position.copy(pl); this.scene.add(plotLabel);
-    g.plotLabel = plotLabel;
 
     // ---- pet pen ----
     const pp = L(LAYOUT.pen[0], LAYOUT.pen[1]), PR = LAYOUT.pen[2];
@@ -794,8 +836,9 @@ const World = {
       for (const sp of this.labels) {
         if (!sp.parent) continue;
         sp.getWorldPosition(v);
-        const d = v.distanceTo(cp) / Math.max(1, sp.scale.x * 0.6);
+        const dist = v.distanceTo(cp), d = dist / Math.max(1, sp.scale.x * 0.6);
         sp.material.opacity = U.clamp((d - 0.5) * 1.5, 0, 1);
+        if (sp.userData.far) sp.visible = dist < sp.userData.far;   // small signs far away are not worth a draw call
       }
     }
   },

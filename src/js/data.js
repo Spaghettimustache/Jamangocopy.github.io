@@ -9,6 +9,10 @@ const CONFIG = {
   // Leave empty to use the built-in local leaderboard.
   // Set to your backend base URL (see README "Online leaderboard") to go online.
   LEADERBOARD_API_URL: '',
+  // Multiplayer game server (tools/server.mjs). The same server also hosts the online leaderboard.
+  // Override for testing with ?server=http://localhost:8787 at the end of the game link.
+  SERVER_URL: 'https://pushup-gardens-spaghetti.onrender.com',
+  MAX_PLAYERS: 6,               // one player per plot
   AUTOSAVE_SECONDS: 5,
   OFFLINE_EARN_RATE: 0.25,      // share of $/s earned while the game is closed
   OFFLINE_MAX_HOURS: 2,
@@ -71,7 +75,7 @@ const GARDENS = [
     layers: [['Moon Dust', '#9a92c0'], ['Meteorite', '#4a3f6a'], ['Nebula Clay', '#b14dff'], ['Dark Matter', '#140c2a'], ['Singularity', '#ffffff']] },
 ];
 // Price of one DROP (dig) in each garden. Starter garden is free.
-GARDENS.forEach((g, i) => { g.dropCost = i === 0 ? 0 : Math.round(12 * g.mult); g.eggPrice = Math.round(25 * g.mult); g.harvest = Math.round(12 * g.mult); g.growSec = 18 + i * 4; });
+// Drops are free: you can't buy eggs. Your egg levels up as you level up (see eggLevel()).
 
 /* ---------------- Pets (50) ----------------
    t: body type  quad | hopper | blob | bird | bug | fish | golem | fruit
@@ -173,6 +177,30 @@ const EXERCISES = [
   { n: 'Cosmic One-Finger',    pose: 'cosmic',    level: 70, price: 1500000000, xp: 28657, cash: 10946, speed: 1.8 },
 ];
 
+/* ---------------- Push-up pads (20 tiers per garden) ----------------
+   Upgrading changes the PAD of that garden's push-up area (not your push-up style).
+   Bought at the glowing button next to the pad: stand on it and hold E.            */
+const PADS = [
+  ['Yoga Mat', 0x5fb8ff, 0x2f3140], ['Foam Pad', 0x7dff7a, 0x2f3140], ['Rubber Pad', 0x3a3d4a, 0xff7a3d], ['Wooden Deck', 0xb9824a, 0x6b4423],
+  ['Stone Slab', 0x9aa0ab, 0x5a5f6a], ['Iron Plate', 0x8a96a8, 0x3a4150], ['Bronze Pad', 0xcd7f32, 0x6b3f16], ['Silver Pad', 0xd8e0ea, 0x7a8696],
+  ['Gold Pad', 0xffd23f, 0xb07a00], ['Platinum Pad', 0xe8f4ff, 0x8fb8d8], ['Emerald Pad', 0x2fd18b, 0x0f6b45], ['Ruby Pad', 0xff3d6e, 0x7a0f2a],
+  ['Sapphire Pad', 0x2f6bff, 0x0f2a7a], ['Diamond Pad', 0xbffcff, 0x5fb8ff], ['Obsidian Pad', 0x2a1f3a, 0xb15cff], ['Lava Pad', 0xff5a1f, 0x3a1a10],
+  ['Crystal Pad', 0xd77bff, 0x7ff6ff], ['Galaxy Pad', 0x3a1f7a, 0xff7af6], ['Rainbow Pad', 0xffffff, 0xff7af6], ['Cosmic Pad', 0x140c2a, 0x7ff6ff],
+].map(([n, top, base], i) => ({ n, top, base, xp: EXERCISES[i].xp, cash: EXERCISES[i].cash, price: EXERCISES[i].price, glow: i >= 9 }));
+// price of a pad tier in a garden (later gardens give more XP, so their pads cost more)
+function padPrice(tier, gi) { return Math.round(PADS[tier].price * Math.pow(GARDENS[gi].xpMult, 1.6)); }
+
+/* ---------------- Egg levels ----------------
+   Eggs can't be bought. Your egg levels up every 3 player levels: more luck and a fancier shell. */
+const EGG_STYLES = [
+  ['Plain', 0xfff6e6, null], ['Mint', 0xc8ffe0, 0x2fb14a], ['Sky', 0xcfe8ff, 0x2f6bff], ['Lilac', 0xe8d6ff, 0x9b5cff],
+  ['Rose', 0xffd6e4, 0xff3d6e], ['Sunny', 0xfff0a0, 0xff9d00], ['Ocean', 0x9fe8ff, 0x0f6b9a], ['Ember', 0xffb38a, 0xc0281a],
+  ['Golden', 0xffd23f, 0xffffff], ['Diamond', 0xe8fdff, 0x5fd8ff], ['Galaxy', 0x2b1b5a, 0xff7af6], ['Rainbow', 0xffffff, 'rainbow'],
+];
+function eggLevel(level) { return 1 + Math.floor((level - 1) / 3); }
+function eggLuck(lvl) { return 1 + (lvl - 1) * 0.12; }
+function eggStyle(lvl) { return EGG_STYLES[Math.min(EGG_STYLES.length - 1, Math.floor((lvl - 1) / 2))]; }
+
 /* ---------------- Shop ---------------- */
 const SHOP = {
   slots: [ { slots: 4, price: 1500 }, { slots: 5, price: 40000 }, { slots: 6, price: 1500000 }, { slots: 7, price: 60000000 }, { slots: 8, price: 900000000 } ],
@@ -184,8 +212,8 @@ const SHOP = {
   perks: [
     { id: 'speed',    name: 'Speed Sneakers',  desc: '+35% walking speed (permanent)',            icon: '👟', price: 2500 },
     { id: 'autorep',  name: 'Auto Push-ups',   desc: 'Push-ups repeat automatically at a station', icon: '🤖', price: 12000 },
-    { id: 'autoharv', name: 'Sprinkler Kit',   desc: 'Crops in unlocked gardens harvest themselves', icon: '💦', price: 250000 },
-    { id: 'gifts',    name: 'Gift Magnet',     desc: '+1 extra luck gift during every drop',      icon: '🎁', price: 90000 },
+    { id: 'treats',   name: 'Pet Treats',      desc: 'Equipped pets earn +25% money',             icon: '🍖', price: 250000 },
+    { id: 'gifts',    name: 'Gift Magnet',     desc: 'Luck gifts are bigger and stay twice as long', icon: '🎁', price: 90000 },
     { id: 'jump',     name: 'Spring Boots',    desc: 'Jump 50% higher (permanent)',               icon: '🦘', price: 800 },
   ],
 };
@@ -194,7 +222,8 @@ function boostPrice(b, bestGarden) { return Math.round(b.base * GARDENS[bestGard
 
 /* ---------------- Levels ---------------- */
 function xpForLevel(l) { return Math.round(12 * Math.pow(l, 1.65)); }
-function powerForLevel(l) { return 10 + (l - 1) * 2; }
+// Strength: you get 3 strength every level
+function strengthForLevel(l) { return l * 3; }
 
 /* ---------------- Leaderboard bots (local board) ---------------- */
 const BOT_NAMES = ['SproutSlayer', 'PushUpPanda', 'MangoMuncher', 'TurboTurnip', 'GardenGoblin', 'CloverKing', 'RepRaptor',

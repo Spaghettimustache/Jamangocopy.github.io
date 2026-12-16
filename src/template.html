@@ -19,7 +19,7 @@
 
 <div id="hud">
   <div id="playerBox">
-    <div class="lvlBadge"><small>LEVEL</small><b id="lvlNum">1</b></div>
+    <div class="lvlBadge str"><small>💪 STRENGTH</small><b id="lvlNum">3</b></div>
     <div class="xpWrap">
       <div class="xpBar"><div id="xpFill"></div><div id="xpText">0 / 12 XP</div></div>
       <div id="powerText"></div>
@@ -27,6 +27,7 @@
   </div>
   <div id="moneyBox"><div id="moneyText">$0</div><div id="incomeText">+$0/s</div></div>
   <div id="boosts"></div>
+  <div id="netChip" class="off">⚪ Offline</div>
   <div id="hint"></div>
   <div id="toasts"></div>
 
@@ -38,7 +39,6 @@
   </div>
   <div class="col" id="colR">
     <button class="hudBtn b-pink" id="btnShop">🛒<span>SHOP</span></button>
-    <button class="hudBtn b-blue" id="btnUpgrades">💪<span>UPGRADES</span></button>
     <button class="hudBtn b-gold" id="btnBoard">🏆<span>LEADERS</span></button>
     <button class="hudBtn b-gray" id="btnSettings">⚙️<span>SETTINGS</span></button>
   </div>
@@ -77,7 +77,7 @@
   <div class="fallTop"><div id="fallDepth">0.00 m</div><div id="fallLayer">Garden Soil</div></div>
   <div id="fallGifts"></div>
   <div id="fallLuck">+1.0x LUCK +</div>
-  <div class="fallTip">Tap the gifts for 2x luck!</div>
+  <div class="fallTip" id="fallTip">Tap the gifts for 2x luck!</div>
 </div>
 
 <div id="reveal">

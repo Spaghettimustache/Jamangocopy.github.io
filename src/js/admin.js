@@ -10,7 +10,7 @@
 'use strict';
 
 const Admin = {
-  defaults() { return { luck: 1, speed: 1, fly: false, force: -1, crops: false, xp: 1 }; },
+  defaults() { return { luck: 1, speed: 1, fly: false, force: -1, xp: 1 }; },
   on() { return !!(S && S.owner); },
   cfg() { if (!S.admin) S.admin = this.defaults(); return S.admin; },
 
@@ -35,7 +35,6 @@ const Admin = {
   speed() { return this.on() ? this.cfg().speed : 1; },
   xpMult() { return this.on() ? this.cfg().xp : 1; },
   fly() { return this.on() && this.cfg().fly; },
-  instantCrops() { return this.on() && this.cfg().crops; },
   roll(g, luck) {
     const r = this.on() ? this.cfg().force : -1;
     if (r < 0) return rollPet(g, luck);
@@ -57,14 +56,13 @@ const Admin = {
     }).join('');
     return `<div class="admHead">👑 You are the <b>OWNER</b>. Changes apply to this save only.</div>
       ${row('💰 Money', `<div class="admOpts">${btn('money:1e6', '+$1M', 'green')}${btn('money:1e9', '+$1B', 'green')}${btn('money:1e12', '+$1T', 'green')}${btn('money:1e15', '+$1Qa', 'green')}${btn('money:0', 'Reset to $0', 'red')}</div>`)}
-      ${row('⭐ Level', `<div class="admOpts">${btn('lvl:1', '+1 level')}${btn('lvl:10', '+10 levels')}${btn('lvl:50', '+50 levels')}</div>`)}
+      ${row('💪 Strength', `<div class="admOpts">${btn('lvl:1', '+3 💪')}${btn('lvl:10', '+30 💪')}${btn('lvl:50', '+150 💪')}</div>`)}
       ${row('📈 XP multiplier', opt('xp', [1, 5, 25, 100], v => v + 'x'))}
       ${row('🍀 Luck multiplier', opt('luck', [1, 10, 100, 1000], v => v + 'x'))}
       ${row('🎯 Force hatch rarity', `<div class="admOpts">${rar.map(i => `<button class="btn ${a.force === i ? 'green' : ''}" data-act="adm" data-arg="force:${i}">${i < 0 ? 'Off (normal)' : RARITIES[i].name}</button>`).join('')}</div>`)}
       ${row('🏃 Walk speed', opt('speed', [1, 1.5, 2, 3], v => v + 'x'))}
       ${row('🪽 Fly (hold Space / Jump)', btn('fly', a.fly ? 'ON' : 'OFF', a.fly ? 'green' : 'red'))}
-      ${row('🌱 Instant crops', btn('crops', a.crops ? 'ON' : 'OFF', a.crops ? 'green' : 'red'))}
-      ${row('🔓 Unlock', `<div class="admOpts">${btn('unlockAll', 'Everything', 'green')}${btn('gardens', 'All gardens')}${btn('exercises', 'All push-ups')}${btn('slots', 'Max pet slots')}${btn('perks', 'All perks')}${btn('boosts', 'All boosts 1h')}</div>`)}
+      ${row('🔓 Unlock', `<div class="admOpts">${btn('unlockAll', 'Everything', 'green')}${btn('gardens', 'All gardens')}${btn('pads', 'Max all pads')}${btn('exercises', 'All styles')}${btn('slots', 'Max pet slots')}${btn('perks', 'All perks')}${btn('boosts', 'All boosts 1h')}</div>`)}
       ${row('🥚 Free drops', `<div class="admOpts">${btn('drop:egg', 'Drop egg here')}${btn('drop:golden', 'Drop golden egg', 'orange')}</div>`)}
       ${row('🐾 Give pets', `<div class="admOpts">${btn('allPets', 'One of every pet', 'green')}${btn('dexAll', 'Complete the Dex')}</div>`)}
       <div class="grid">${pets}</div>
@@ -79,13 +77,13 @@ const Admin = {
       case 'xp': case 'luck': case 'speed': a[k] = +v; UI.toast(`👑 ${k} set to ${v}x`); break;
       case 'force': a.force = +v; UI.toast(+v < 0 ? '🎯 Hatches are normal again' : `🎯 Every hatch will be <b>${RARITIES[+v].name}</b>`); break;
       case 'fly': a.fly = !a.fly; break;
-      case 'crops': a.crops = !a.crops; break;
       case 'gardens': GARDENS.forEach((g, i) => { if (!S.gardens.includes(i)) { S.gardens.push(i); World.setUnlocked(i, true); } }); Game.penDirty = true; break;
+      case 'pads': GARDENS.forEach((G, i) => { S.pads[i] = PADS.length - 1; World.setPad(i, PADS.length - 1); }); Game.updatePushHud(); break;
       case 'exercises': S.exercises = EXERCISES.map((e, i) => i); Game.updatePushHud(); break;
       case 'slots': S.slots = Math.max(...SHOP.slots.map(s => s.slots)); Game.equipBest(true); break;
       case 'perks': SHOP.perks.forEach(p => { S.perks[p.id] = true; }); break;
       case 'boosts': SHOP.boosts.forEach(b => { S.boosts[b.id] = Math.max(Date.now(), S.boosts[b.id]) + 3600000; }); break;
-      case 'unlockAll': ['gardens', 'exercises', 'slots', 'perks'].forEach(x => this.action(x)); UI.toast('🔓 Everything unlocked!', '#5fe06a'); Sound.play('unlock'); break;
+      case 'unlockAll': ['gardens', 'pads', 'exercises', 'slots', 'perks'].forEach(x => this.action(x)); UI.toast('🔓 Everything unlocked!', '#5fe06a'); Sound.play('unlock'); break;
       case 'pet': Game.awardPet(+v); Sound.play('buy'); break;
       case 'allPets': {
         const room = CONFIG.MAX_INVENTORY - S.pets.length;

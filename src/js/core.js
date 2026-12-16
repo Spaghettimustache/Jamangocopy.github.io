@@ -125,7 +125,7 @@ const Save = {
       gardens: [0], lastGarden: 0,
       pets: [], equipped: [], discovered: {}, slots: CONFIG.START_SLOTS,
       perks: {}, boosts: { xp: 0, luck: 0, money: 0 },
-      plots: {}, reps: 0, hatches: 0, drops: 0, bestDepth: 0,
+      pads: {}, reps: 0, hatches: 0, drops: 0, bestDepth: 0,
       settings: { sound: true, music: true, shadows: true, quality: (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) ? 'medium' : 'high', sens: 1, invertY: false },
       createdAt: Date.now(), lastSave: Date.now(), tutorial: 0,
       pos: null, owner: false, admin: null,
@@ -182,19 +182,21 @@ const LocalProvider = {
 };
 const RemoteProvider = {
   async submit(me) {
-    await fetch(CONFIG.LEADERBOARD_API_URL.replace(/\/$/, '') + '/scores', {
+    await fetch(Leaderboard.base() + '/scores', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(me),
     });
   },
   async fetch(cat, me) {
-    const r = await fetch(CONFIG.LEADERBOARD_API_URL.replace(/\/$/, '') + '/scores?cat=' + encodeURIComponent(cat));
+    const r = await fetch(Leaderboard.base() + '/scores?cat=' + encodeURIComponent(cat));
     const rows = (await r.json()).filter(x => x.id !== me.id && x.name !== me.name);
     rows.push(me);
     return rows.sort((a, b) => b[cat] - a[cat]);
   },
 };
 const Leaderboard = {
-  provider() { return CONFIG.LEADERBOARD_API_URL ? RemoteProvider : LocalProvider; },
+  // the game server also hosts the online leaderboard; offline we use the local one with rivals
+  base() { return (CONFIG.LEADERBOARD_API_URL || (typeof Net !== 'undefined' && Net.online ? Net.httpBase : '')).replace(/\/$/, ''); },
+  provider() { return this.base() ? RemoteProvider : LocalProvider; },
   async submit(me) { try { await this.provider().submit(me); } catch (e) { /* offline: ignore */ } },
   async fetch(cat, me) {
     try { return await this.provider().fetch(cat, me); }
