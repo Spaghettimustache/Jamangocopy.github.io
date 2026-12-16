@@ -1,0 +1,20 @@
+# Render Blueprint for the optional online leaderboard server.
+# Render dashboard -> New -> Blueprint -> pick this repository.
+# Free instances sleep when idle and their disk is wiped on redeploy, so scores can reset.
+# For scores that last, use a paid instance and add a disk (see the commented block).
+services:
+  - type: web
+    name: push-up-gardens-leaderboard
+    runtime: node
+    plan: free
+    buildCommand: "echo no build needed"
+    startCommand: "node tools/leaderboard-server.mjs"
+    healthCheckPath: /health
+    envVars:
+      - key: DATA_FILE
+        value: /tmp/leaderboard.json
+    # disk:
+    #   name: scores
+    #   mountPath: /data
+    #   sizeGB: 1
+    # (then set DATA_FILE to /data/leaderboard.json)

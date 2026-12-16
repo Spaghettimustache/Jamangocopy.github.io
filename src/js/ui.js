@@ -127,7 +127,7 @@ const UI = {
       sel = `<div class="petDetail" style="--rc:${R.color === 'rainbow' ? '#fff' : R.color}">
         <img src="${PetFactory.thumb(inst.p)}" alt="">
         <div class="pdInfo"><div class="pdName">${U.esc(p.n)}</div><div class="pdRar r${p.r}">${R.name} • ${GARDENS[p.g].name}</div>
-        <div class="pdStats">💰 ${U.money(p.income)}/s &nbsp; 🍀 +${Math.round(p.luck * 100)}% luck</div>
+        <div class="pdStats">💰 ${U.money(p.income)}/s &nbsp; 🍀 +${Math.round(p.luck * 100)}% luck &nbsp; ${({ Playful: '🎾', Sleepy: '😴', Proud: '👑', Shy: '🙈', Hyper: '⚡' })[PetFactory.build(inst.p).personality]} ${PetFactory.build(inst.p).personality}</div>
         <div class="pdBtns">
           <button class="btn ${on ? 'red' : 'green'}" data-act="${on ? 'unequip' : 'equip'}" data-arg="${inst.u}">${on ? 'Unequip' : 'Equip'}</button>
           <button class="btn orange" data-act="sell" data-arg="${inst.u}" ${on ? 'disabled' : ''}>Sell ${U.money(p.sell)}</button>
@@ -162,7 +162,7 @@ const UI = {
         const p = PETS[id], R = RARITIES[p.r], has = S.discovered[id];
         html += `<div class="pcard r${p.r} ${has ? '' : 'unk'}" style="--rc:${R.color === 'rainbow' ? '#fff' : R.color}">
           <img src="${PetFactory.thumb(id)}" alt=""><div class="pname">${has ? U.esc(p.n) : '???'}</div>
-          <div class="prar">${R.name}</div><div class="pstat">${U.odds(p.odds)}</div>${has ? `<div class="pstat small">x${has} • ${U.money(p.income)}/s</div>` : ''}</div>`;
+          <div class="prar">${R.name}</div><div class="pstat">${U.odds(p.odds)}</div>${has ? `<div class="pstat small">x${has} • ${U.money(p.income)}/s • ${PetFactory.build(id).personality}</div>` : ''}</div>`;
       });
       html += '</div>';
     });

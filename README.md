@@ -1,6 +1,6 @@
 # 🌱 Push-Up Gardens Simulator
 
-A colorful, low-poly **3D simulator game** that runs in any modern browser on **PC, iPad and phones**.
+A colorful, smooth-shaded **3D simulator game** that runs in any modern browser on **PC, iPad and phones**.
 Do push-ups to level up, drop eggs deep into the ground for luck, hatch and collect **50 pets**,
 unlock **8 gardens** and climb the leaderboards.
 
@@ -13,7 +13,8 @@ no install, no internet and no server needed.
 
 | | PC | Touch (phone / iPad) |
 |---|---|---|
-| Move | `W A S D` / arrow keys | Drag on the left side of the screen (joystick) |
+| Move (run) | `W A S D` / arrow keys | Drag on the left side of the screen (joystick) |
+| Walk | Hold `Shift` while moving | Push the joystick only part of the way |
 | Look around | Drag with the mouse | Drag on the right side |
 | Zoom | Mouse wheel | Pinch |
 | Jump | `Space` | **JUMP** button |
@@ -31,13 +32,19 @@ no install, no internet and no server needed.
 3. **Pets → money.** Equipped pets follow you, earn **$ every second** (even a little while offline) and add **luck**.
    Your pets from each garden also live in that garden's pet pen.
 4. **Save up → unlock.** Spend money on new gardens, push-up styles, eggs, potions, perks and pet slots.
-5. **Crops.** Every garden has 4 crop plots. Harvest them when they're ripe for extra money.
+5. **Crops.** Every garden has 6 crop plots. Harvest them when they're ripe for extra money.
 
 ## What's included
 
-- **8 gardens**, each with its own theme, colors, decorations, centrepiece, crop, soil layers, pets, prices and XP station:
+- **8 gardens**, all built on **one shared layout**: the same 6 crop plots (same size and spacing), paths, push-up mat,
+  drop zone, pet pen, gate, lamps, flower beds and tree ring sit in exactly the same places in every garden.
+  Only the theme changes: ground, trees, bushes, flowers, lamps, colors, centrepiece, landmark, crop and soil layers:
   Sunny Meadow · Candy Cane Grove · Mushroom Hollow · Desert Oasis · Coral Lagoon · Lava Gardens · Crystal Cavern · Cosmic Garden.
-- **50 pets** with unique names and 3D models, **7 rarities** (Common, Uncommon, Rare, Epic, Legendary, Mythical, Secret),
+- **A detailed player character**: smooth sculpted body and face (glossy eyes that blink, brows, smile), and blended
+  idle (breathing, looking around), walk and run (leans into turns), jump, fall and landing-squash animations.
+- **50 pets** with unique smooth 3D models that move in their own way (trot, hop, squish, waddle, scurry, swim, stomp, fly),
+  blink, wag their tails and have one of 5 **personalities** (Playful, Sleepy, Proud, Shy, Hyper) that decides their idle tricks.
+  **7 rarities** (Common, Uncommon, Rare, Epic, Legendary, Mythical, Secret),
   luck bonuses, income, inventory, equip/unequip, *Equip Best*, selling, a hatch animation and a **Pet Dex**.
 - **20 push-up upgrades**, each with its own animation (knee, wide, diamond, incline, decline, clap, spiderman, archer,
   pike, hindu, superman, typewriter, one-arm, fingertip, double/triple clap, handstand, planche, cosmic one-finger).
@@ -50,6 +57,14 @@ no install, no internet and no server needed.
 - **Automatic saving** to `localStorage` every 5 seconds and whenever the tab is hidden or closed.
 - Sound effects and music are generated in code (Web Audio), so there are no audio files.
 
+### Graphics and performance
+- Rounded geometry everywhere, procedural textures (grass, cobbles, wood, bark, sand, snow, rock), filmic tone mapping,
+  soft shadows that follow the player, a gradient sky with drifting clouds, sprite particles and dust puffs.
+- Fast on iPad and phones: static scenery is batched into a few hundred instanced draw calls per frame, with
+  culling by area. Small details use lower-detail geometry and skip shadows, and nothing past the fog is drawn.
+- **Dynamic resolution:** when frames get slow, the game renders fewer pixels and raises it again when there is room.
+- Phones start on *Medium* quality; change it any time in **Settings** (Low / Medium / High, shadows on/off).
+
 ## Project structure
 
 ```
@@ -59,15 +74,17 @@ src/
   style.css                ← all styling, responsive for phone / tablet / PC
   js/data.js               ← ALL CONTENT: gardens, pets, exercises, shop, prices, config
   js/core.js               ← helpers, sound, save system, leaderboard service
-  js/world.js              ← renderer, lights, sky, plaza, the 8 gardens
-  js/character.js          ← player rig, walk/jump, 20 push-up animations (IK)
-  js/pets.js               ← procedural 3D pets, hatch roll, menu thumbnails
+  js/gfx.js                ← rounded geometry, procedural textures, materials, instanced batching
+  js/world.js              ← renderer, lights, sky, plaza, shared garden LAYOUT + 8 THEMES
+  js/character.js          ← smooth player model, blended locomotion, 20 push-up animations (IK)
+  js/pets.js               ← rigged 3D pets, movement styles, personalities, hatch roll, thumbnails
   js/drop.js               ← particles, drop meter → dig → hatch sequence
   js/ui.js                 ← HUD + every menu
   js/main.js               ← game state, input, camera, economy, main loop
 vendor/three.min.js        ← Three.js r158 (MIT, see vendor/three.LICENSE)
 tools/build.mjs            ← bundles everything into index.html
 tools/leaderboard-server.mjs ← optional online leaderboard server (no dependencies)
+render.yaml, Dockerfile    ← one-click deploy files for the leaderboard server
 .github/workflows/pages.yml  ← auto-publish to GitHub Pages
 ```
 
@@ -80,7 +97,8 @@ node tools/build.mjs
 
 - **New pet:** add a line to `PETS` (`g` garden, `r` rarity 0–6, `t` body type, colors, features).
 - **New push-up style:** add a line to `EXERCISES` and, for a new animation, a `case` in `Character.posePushup`.
-- **New garden:** add an entry to `GARDENS` and a theme branch in `World.buildTheme`.
+- **New garden:** add an entry to `GARDENS` (and a matching theme in `THEMES` in `world.js`). It automatically uses the shared `LAYOUT`.
+- **Move something in every garden at once:** edit `LAYOUT` at the top of `world.js`.
 
 ## Publishing
 
@@ -107,12 +125,25 @@ Any static web host (Netlify, Vercel, Cloudflare Pages, your own server) works: 
 Open the published link in Safari → Share → **Add to Home Screen**. It then launches full screen.
 
 ## Online leaderboard (optional)
-The game ships with a working **local** leaderboard with rival players. To go online:
-1. Run the example server somewhere that can host Node.js: `node tools/leaderboard-server.mjs` (port 8787, or `PORT=...`).
-2. In `src/js/data.js` set `LEADERBOARD_API_URL: 'https://your-server.example.com'`, then rebuild.
+The game ships with a working **local** leaderboard with rival players. To make it online, host the small
+server in `tools/leaderboard-server.mjs` (plain Node.js, no packages) and point the game at it.
 
-API: `POST /scores` with `{id,name,level,money,pets,xp}` and `GET /scores?cat=level|money|pets|xp`.
-If the server can't be reached, the game falls back to the local board.
+**1. Host the server** (pick one):
+- **Render** (free tier available): push this repo to GitHub → Render dashboard → **New → Blueprint** → choose the repo.
+  `render.yaml` sets everything up. Your URL looks like `https://push-up-gardens-leaderboard.onrender.com`.
+  Free instances sleep when idle (the first request takes a few seconds) and **lose their scores on redeploy**.
+  To keep scores, use a paid instance with a disk (see the comments in `render.yaml`).
+- **Fly.io / Railway / any Docker host:** the `Dockerfile` builds the server. Mount a volume at `/data` so scores persist
+  (`fly launch`, then `fly volumes create data` and mount it at `/data`).
+- **Your own computer or VPS:** `node tools/leaderboard-server.mjs` (port 8787, or set `PORT`). Set `DATA_FILE` to choose where scores are saved.
+
+Check it works by opening `https://YOUR-SERVER/health`: it should show `{"ok":true,...}`.
+
+**2. Connect the game:** in `src/js/data.js` set `LEADERBOARD_API_URL: 'https://YOUR-SERVER'`, run `node tools/build.mjs`
+and publish the new `index.html`. The leaderboard menu will say *Online leaderboard*.
+
+API: `POST /scores` with `{id,name,level,money,pets,xp}`, `GET /scores?cat=level|money|pets|xp`, `GET /health`.
+If the server can't be reached, the game falls back to the local board. The server limits each IP to 30 score posts a minute.
 Scores are sent from the browser, so anyone could send fake numbers. Before running a public, competitive board, add accounts or server-side validation.
 
 ## Credits

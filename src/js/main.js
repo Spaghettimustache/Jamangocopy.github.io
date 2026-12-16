@@ -352,7 +352,9 @@ const Game = {
 
   /* ---------- crops ---------- */
   plotGrowth(gi, k) {
-    S.plots[gi] = S.plots[gi] || [0, 0, 0, 0].map(() => Date.now() - GARDENS[gi].growSec * 1000);
+    const n = World.gardens[gi].plots.length;
+    if (!S.plots[gi]) S.plots[gi] = [];
+    while (S.plots[gi].length < n) S.plots[gi].push(Date.now() - GARDENS[gi].growSec * 1000);
     return U.clamp((Date.now() - S.plots[gi][k]) / (GARDENS[gi].growSec * 1000), 0, 1);
   },
   harvest(gi, k, auto) {
@@ -363,36 +365,38 @@ const Game = {
     if (!auto) {
       Sound.play('harvest');
       const pl = World.gardens[gi].plots[k];
-      FX.burst(pl.pos.clone().setY(1), [GARDENS[gi].crop, 0x5fe06a], 14, 5, 0.2);
+      FX.burst(pl.pos.clone().setY(1), [GARDENS[gi].crop, 0x5fe06a, 0xffffff], 16, 5, 0.25);
       FX.pop(pl.pos.clone().setY(2), '+' + U.money(v), '#5fe06a', true);
     }
   },
   updateCrops(t) {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), col = new THREE.Color();
+    const m = this._m || (this._m = new THREE.Matrix4()), q = this._q || (this._q = new THREE.Quaternion()), sc = new THREE.Vector3(), col = new THREE.Color(), green = new THREE.Color(0x6fbf3a), v = new THREE.Vector3();
     World.gardens.forEach((g, gi) => {
       const unlocked = S.gardens.includes(gi);
-      if (unlocked && S.perks.autoharv) for (let k = 0; k < 4; k++) if (this.plotGrowth(gi, k) >= 1) this.harvest(gi, k, true);
-      if (Math.hypot(this.player.pos.x - g.cx, this.player.pos.z - g.cz) > 70) return;
+      if (unlocked && S.perks.autoharv) g.plots.forEach((pl, k) => { if (this.plotGrowth(gi, k) >= 1) this.harvest(gi, k, true); });
+      if (Math.hypot(this.player.pos.x - g.cx, this.player.pos.z - g.cz) > 75) return;
+      let ready = 0;
       g.plots.forEach((pl, k) => {
-        const gr = unlocked ? this.plotGrowth(gi, k) : 0.3;
-        const ripe = gr >= 1;
+        const gr = unlocked ? this.plotGrowth(gi, k) : 0.35;
+        const ripe = gr >= 1; if (ripe) ready++;
         pl.spots.forEach((p, s) => {
-          const idx = k * 6 + s;
-          const size = 0.15 + gr * 0.55 + (ripe ? Math.sin(t * 4 + s) * 0.05 : 0);
-          sc.set(size, size, size);
-          m.compose(new THREE.Vector3(p.x, 0.5 + size * 0.5 + (ripe ? Math.abs(Math.sin(t * 3 + s)) * 0.12 : 0), p.z), q, sc);
+          const idx = k * pl.spots.length + s;
+          const size = 0.18 + gr * 0.62 + (ripe ? Math.sin(t * 4 + s + k) * 0.04 : 0);
+          sc.set(size, size * 0.92, size);
+          m.compose(v.set(p.x, 0.45 + size * 0.55 + (ripe ? Math.abs(Math.sin(t * 2.5 + s + k)) * 0.08 : 0), p.z), q, sc);
           g.crops.setMatrixAt(idx, m);
-          col.setHex(GARDENS[gi].crop); if (!ripe) col.lerp(new THREE.Color(0x6fbf3a), 1 - gr * 0.6);
+          col.setHex(GARDENS[gi].crop); if (!ripe) col.lerp(green, 1 - gr * 0.7);
           g.crops.setColorAt(idx, col);
-          sc.set(0.25, 0.3 + gr * 0.5, 0.25);
-          m.compose(new THREE.Vector3(p.x, 0.55 + sc.y * 0.5, p.z), q, sc);
+          sc.set(0.5, 0.25 + gr * 0.45, 0.5);
+          m.compose(v.set(p.x, 0.38 + sc.y * 0.5, p.z), q, sc);
           g.stems.setMatrixAt(idx, m);
         });
-        const label = ripe ? `✅ ${GARDENS[gi].cropName} ready!` : `🌱 ${GARDENS[gi].cropName} ${Math.floor(gr * 100)}%`;
-        if (pl.labelText !== label) { pl.labelText = label; World.drawSprite(pl.label, [{ t: label, size: 36, c: ripe ? '#5fe06a' : '#fff' }]); }
       });
+      const label = !unlocked ? GARDENS[gi].cropName : ready ? `✅ ${GARDENS[gi].cropName}: ${ready}/${g.plots.length} ready!` : `🌱 ${GARDENS[gi].cropName} growing…`;
+      if (g.plotLabelText !== label) { g.plotLabelText = label; World.drawSprite(g.plotLabel, [{ t: label, size: 40, c: ready ? '#7dff7a' : '#fff' }]); }
       g.crops.instanceMatrix.needsUpdate = true; g.stems.instanceMatrix.needsUpdate = true;
       if (g.crops.instanceColor) g.crops.instanceColor.needsUpdate = true;
+      g.crops.computeBoundingSphere(); g.stems.computeBoundingSphere();
     });
   },
 
@@ -542,18 +546,18 @@ const Game = {
   updateWalk(dt, t) {
     const P = this.player, mv = Input.read();
     const fx = -Math.sin(this.cam.yaw), fz = -Math.cos(this.cam.yaw), rx = Math.cos(this.cam.yaw), rz = -Math.sin(this.cam.yaw);
-    const maxSpeed = 10 * (S.perks.speed ? 1.35 : 1);
+    const maxSpeed = 11 * (S.perks.speed ? 1.35 : 1) * (Input.keys.shift ? 0.45 : 1); // full stick / keys = run, Shift or a light push = walk
     const wx = (fx * mv.y + rx * mv.x) * maxSpeed, wz = (fz * mv.y + rz * mv.x) * maxSpeed;
     const acc = P.grounded ? 12 : 4;
     P.vel.x = U.lerp(P.vel.x, wx, Math.min(1, dt * acc)); P.vel.z = U.lerp(P.vel.z, wz, Math.min(1, dt * acc));
     P.pos.x += P.vel.x * dt; P.pos.z += P.vel.z * dt;
     const sp = Math.hypot(P.vel.x, P.vel.z); P.speed = sp;
-    if (Math.hypot(wx, wz) > 0.5) P.yaw = U.angleLerp(P.yaw, Math.atan2(wx, wz), Math.min(1, dt * 12));
+    if (Math.hypot(wx, wz) > 0.5) P.yaw = U.angleLerp(P.yaw, Math.atan2(wx, wz), 1 - Math.exp(-dt * 11));
     if ((Input.keys[' '] || Input.jump) && P.grounded) { P.vy = 12 * (S.perks.jump ? 1.25 : 1); P.grounded = false; Sound.play('jump'); Input.jump = false; }
     P.vy -= 32 * dt; P.pos.y += P.vy * dt;
-    if (P.pos.y <= 0) { if (!P.grounded && P.vy < -8) FX.burst(P.pos.clone().setY(0.2), [0xffffff, 0xdddddd], 6, 3, 0.15, 0.5); P.pos.y = 0; P.vy = 0; P.grounded = true; }
+    if (P.pos.y <= 0) { if (!P.grounded && P.vy < -8) FX.dust(P.pos, 8, 0xffffff, 1.3); P.pos.y = 0; P.vy = 0; P.grounded = true; }
     this.collide(P.pos);
-    if (P.grounded && sp > 2) { this.stepT = (this.stepT || 0) + dt * sp; if (this.stepT > 3.2) { this.stepT = 0; Sound.play('step'); } }
+    if (P.grounded && sp > 2) { this.stepT = (this.stepT || 0) + dt * sp; if (this.stepT > 3.2) { this.stepT = 0; Sound.play('step'); if (sp > 8) FX.dust(P.pos, 2, 0xffffff, 0.6); } }
     const gi = this.gardenAt(P.pos.x, P.pos.z);
     if (gi >= 0 && S.gardens.includes(gi)) S.lastGarden = gi;
     this.char.root.position.copy(P.pos);
@@ -596,6 +600,7 @@ const Game = {
   loop(now) {
     if (!S) return; // progress was reset, page is reloading
     requestAnimationFrame(t => this.loop(t));
+    World.adapt(now - this.last);
     const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
     const t = (this.time += dt);
 

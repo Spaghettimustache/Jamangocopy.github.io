@@ -5,15 +5,31 @@
 'use strict';
 
 const FX = {
-  parts: [], pops: [],
-  geo: null,
-  init(scene) { this.scene = scene; this.geo = new THREE.BoxGeometry(1, 1, 1); this.layer = document.getElementById('pops'); },
+  parts: [], pops: [], mats: {},
+  init(scene) { this.scene = scene; this.layer = document.getElementById('pops'); },
+  sprite(tex, color, additive) {
+    return new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color, transparent: true, depthWrite: false, toneMapped: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending }));
+  },
+  // colourful burst: a mix of little stars, soft glows and rounded confetti
   burst(pos, color, n = 16, speed = 6, size = 0.25, life = 1.0) {
+    if (this.parts.length > 260) n = Math.min(n, 4);
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(this.geo, new THREE.MeshBasicMaterial({ color: Array.isArray(color) ? U.pick(color) : color, transparent: true }));
-      m.position.copy(pos); m.scale.setScalar(size * (0.6 + Math.random() * 0.8));
+      const c = Array.isArray(color) ? U.pick(color) : color;
+      const kind = i % 3;
+      const m = this.sprite(kind === 0 ? TEX.star : TEX.soft, c, kind === 1);
+      m.position.copy(pos); const sc = size * (0.9 + Math.random()) * (kind === 1 ? 1.6 : 1.3); m.scale.setScalar(sc);
       const v = new THREE.Vector3(U.rand(-1, 1), U.rand(0.4, 1.4), U.rand(-1, 1)).normalize().multiplyScalar(speed * U.rand(0.5, 1));
-      this.scene.add(m); this.parts.push({ m, v, life, max: life, spin: U.rand(-8, 8) });
+      this.scene.add(m); this.parts.push({ m, v, life, max: life, spin: U.rand(-6, 6), sc, grav: 14 });
+    }
+  },
+  // soft dust puffs (footsteps, landings, stomps)
+  dust(pos, n = 5, color = 0xffffff, spread = 1) {
+    for (let i = 0; i < n; i++) {
+      const m = this.sprite(TEX.soft, color, false); m.material.opacity = 0.6;
+      m.position.copy(pos).add(new THREE.Vector3(U.rand(-0.3, 0.3) * spread, 0.15, U.rand(-0.3, 0.3) * spread));
+      const a = Math.random() * Math.PI * 2, sp = U.rand(0.8, 2) * spread;
+      const sc = U.rand(0.35, 0.6); m.scale.setScalar(sc);
+      this.scene.add(m); this.parts.push({ m, v: new THREE.Vector3(Math.cos(a) * sp, U.rand(0.3, 1), Math.sin(a) * sp), life: 0.7, max: 0.7, spin: 0, sc, grow: 1.6, grav: 0, drag: 3 });
     }
   },
   pop(worldPos, text, color = '#fff', big = false) {
@@ -25,11 +41,14 @@ const FX = {
   update(dt, camera, w, h) {
     for (let i = this.parts.length - 1; i >= 0; i--) {
       const P = this.parts[i];
-      P.life -= dt; P.v.y -= 14 * dt;
+      P.life -= dt; P.v.y -= P.grav * dt;
+      if (P.drag) P.v.multiplyScalar(Math.max(0, 1 - P.drag * dt));
       P.m.position.addScaledVector(P.v, dt);
-      if (P.m.position.y < 0.1) { P.m.position.y = 0.1; P.v.y *= -0.4; P.v.x *= 0.7; P.v.z *= 0.7; }
-      P.m.rotation.x += P.spin * dt; P.m.rotation.y += P.spin * dt;
-      P.m.material.opacity = Math.min(1, P.life / P.max * 2);
+      if (P.grav && P.m.position.y < 0.1) { P.m.position.y = 0.1; P.v.y *= -0.4; P.v.x *= 0.7; P.v.z *= 0.7; }
+      P.m.material.rotation += P.spin * dt;
+      const k = 1 - P.life / P.max;
+      if (P.grow) P.m.scale.setScalar(P.sc * (1 + k * P.grow));
+      P.m.material.opacity = P.grow ? 0.6 * (1 - k) : Math.min(1, P.life / P.max * 2);
       if (P.life <= 0) { this.scene.remove(P.m); P.m.material.dispose(); this.parts.splice(i, 1); }
     }
     const v = new THREE.Vector3();
@@ -49,18 +68,27 @@ const FX = {
 
 function makeEgg(gIndex, golden) {
   const G = GARDENS[gIndex];
+  const base = golden ? 0xffd23f : 0xfff6e6, spot = golden ? 0xffffff : G.accent;
+  const g = new THREE.Group();
+  const shellMat = new THREE.MeshStandardMaterial({ color: base, roughness: golden ? 0.22 : 0.38, metalness: golden ? 0.55 : 0, emissive: golden ? 0x553300 : 0x000000 });
+  const shell = new THREE.Mesh(GEO.egg, shellMat); shell.scale.set(1.2, 1, 1.2); shell.castShadow = true; g.add(shell);
+  // spots and a zig-zag band follow the egg's lathe profile
+  const prof = a => ({ y: 0.62 * (1 - Math.cos(a)), r: Math.sin(a) * (0.5 - 0.1 * Math.cos(a)) * 0.82 * 1.2 });
   const parts = [];
-  const add = (geo, c, x, y, z, sx, sy, sz) => parts.push({ geo, c, m: new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz)) });
-  const base = golden ? 0xffd23f : 0xfff6e6;
-  add(GEO.ico1, base, 0, 0.62, 0, 1.0, 1.25, 1.0);
-  for (let k = 0; k < 7; k++) {
-    const a = k / 7 * Math.PI * 2, y = 0.35 + (k % 3) * 0.25;
-    const r = Math.sqrt(Math.max(0.01, 1 - Math.pow((y - 0.62) / 0.62, 2))) * 0.48;
-    add(GEO.ico, golden ? 0xffffff : G.accent, Math.sin(a) * r, y, Math.cos(a) * r, 0.22, 0.22, 0.22);
-  }
-  const m = new THREE.Mesh(PetFactory.merge(parts), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: golden ? 0x664400 : 0x000000 }));
-  m.castShadow = true;
-  const g = new THREE.Group(); g.add(m); g.userData.mesh = m;
+  const put = (a, phi, sx, sy, sz) => {
+    const { y, r } = prof(a), beta = a - Math.PI / 2;
+    const n = new THREE.Vector3(Math.sin(phi) * Math.cos(beta), Math.sin(beta), Math.cos(phi) * Math.cos(beta));
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+    parts.push({ geo: PetFactory.geos().s, c: spot, m: new THREE.Matrix4().compose(new THREE.Vector3(Math.sin(phi) * r, y, Math.cos(phi) * r), q, new THREE.Vector3(sx, sy, sz)) });
+  };
+  [[0.9, 0, 0.26], [1.0, 1.9, 0.22], [0.85, 3.8, 0.24], [2.3, 1.0, 0.2], [2.25, 3.0, 0.22], [2.4, 5.0, 0.18], [1.1, 5.4, 0.16], [2.6, 0.2, 0.14]].forEach(([a, phi, s]) => put(a, phi, s, s * 0.85, 0.06));
+  for (let k = 0; k < 18; k++) put(1.62 + (k % 2 ? 0.16 : -0.16), k / 18 * Math.PI * 2, 0.11, 0.11, 0.05);
+  const deco = new THREE.Mesh(PetFactory.merge(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: golden ? 0.3 : 0 }));
+  deco.castShadow = true; g.add(deco);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(prof(1.62).r, 0.035, 8, 40), new THREE.MeshStandardMaterial({ color: spot, roughness: 0.4 }));
+  band.rotation.x = Math.PI / 2; band.position.y = prof(1.62).y; g.add(band);
+  if (golden) { const glow = FX.sprite(TEX.soft, 0xffd23f, true); glow.scale.setScalar(2.6); glow.position.y = 0.62; glow.material.opacity = 0.45; g.add(glow); }
+  g.userData.mesh = shell;
   return g;
 }
 
@@ -144,12 +172,26 @@ const Drop = {
       r.position.y = 3.5; const holder = new THREE.Group(); holder.rotation.z = k / 10 * Math.PI * 2; holder.add(r); rays.add(holder);
     }
     rays.position.copy(this.hatchPos); rays.position.y = 1.4;
-    const camPos = this.hatchPos.clone().addScaledVector(fwd, 7.5);
+    // pick the clearest camera direction (no lamp, tree or prop between the camera and the egg)
+    let best = P.yaw, bestScore = Infinity;
+    [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35].forEach((o, i) => {
+      const yaw = P.yaw + o, cx = this.hatchPos.x + Math.sin(yaw) * 7.5, cz = this.hatchPos.z + Math.cos(yaw) * 7.5;
+      let score = i * 0.05;
+      for (const c of World.colliders) {
+        const ax = c.x - this.hatchPos.x, az = c.z - this.hatchPos.z, bx = cx - this.hatchPos.x, bz = cz - this.hatchPos.z;
+        const k = U.clamp((ax * bx + az * bz) / (bx * bx + bz * bz), 0, 1.15);
+        const d = Math.hypot(ax - bx * k, az - bz * k);
+        if (d < c.r + 1.2) score += (c.r + 1.2 - d) * (k > 0.3 ? 3 : 1);
+      }
+      if (score < bestScore) { bestScore = score; best = yaw; }
+    });
+    this.camYaw = best;
+    const camPos = this.hatchPos.clone().add(new THREE.Vector3(Math.sin(best) * 7.5, 0, Math.cos(best) * 7.5));
     rays.lookAt(camPos.x, 1.4, camPos.z);
     rays.translateZ(-1.2);
     rays.visible = false;
     Game.scene.add(rays); this.rays = rays;
-    Game.camFocus(this.hatchPos.clone().add(new THREE.Vector3(0, 1.2, 0)), P.yaw, 7.5);
+    Game.camFocus(this.hatchPos.clone().add(new THREE.Vector3(0, 1.2, 0)), best, 7.5);
   },
 
   update(dt, t) {
@@ -192,7 +234,7 @@ const Drop = {
       const k = Math.min(1, this.t / 0.5);
       const s = (1 - Math.pow(1 - k, 3)) * 1.7 + Math.sin(this.t * 8) * 0.02 * k;
       this.pet.scale.setScalar(s * (PETS[this.petId].r >= 4 ? 1.15 : 1));
-      this.pet.rotation.y = Game.player.yaw + Math.PI * (1 - k) * 2 + Math.sin(t * 1.5) * 0.3;
+      this.pet.rotation.y = this.camYaw + Math.PI * (1 - k) * 2 + Math.sin(t * 1.5) * 0.3;
       Game.char.root.rotation.y = Game.player.yaw;
       PetFactory.animate(this.pet, t, false);
       this.rays.visible = true;
@@ -266,33 +308,85 @@ const Drop = {
     const pxPerM = H / 5, block = Math.max(24, Math.round(W / 14));
     const eggY = H * 0.42;
     const topDepth = this.depth - eggY / pxPerM;
-    const rowStart = Math.floor(topDepth * pxPerM / block) - 1;
-    const rows = Math.ceil(H / block) + 2;
+    const Y = d => (d - topDepth) * pxPerM;                       // depth (m) -> canvas y
+    const rnd = k => { const h = Math.sin(k * 12.9898) * 43758.5453; return h - Math.floor(h); };
     const col = new THREE.Color();
-    for (let r = rowStart; r < rowStart + rows; r++) {
-      const y = r * block - topDepth * pxPerM;
-      const d = r * block / pxPerM;
-      for (let cI = 0; cI < Math.ceil(W / block); cI++) {
-        if (d < 0) { x.fillStyle = '#9fd8ff'; x.fillRect(cI * block, y, block + 1, block + 1); continue; }
-        const li = this.layerAt(d);
-        const h = Math.sin(r * 12.9898 + cI * 78.233) * 43758.5453; const n = h - Math.floor(h);
-        col.set(G.layers[li][1]).offsetHSL(0, 0, (n - 0.5) * 0.12);
-        x.fillStyle = '#' + col.getHexString(); x.fillRect(cI * block, y, block + 1, block + 1);
-        if (n > 0.93) { x.fillStyle = 'rgba(255,255,255,0.25)'; x.fillRect(cI * block + block * 0.3, y + block * 0.3, block * 0.3, block * 0.3); }
+    const shade = (hex, l) => '#' + col.set(hex).offsetHSL(0, 0, l).getHexString();
+    // sky
+    const sky = x.createLinearGradient(0, 0, 0, Math.max(1, Y(0)));
+    sky.addColorStop(0, '#7cc8ff'); sky.addColorStop(1, '#c9ecff');
+    x.fillStyle = sky; x.fillRect(0, 0, W, Math.max(0, Y(0)) + 2);
+    // soil layers as smooth bands with wavy borders and soft vertical shading
+    const bounds = this.layerBounds.concat([1e9]);
+    const wave = (i, xx) => i === 0 ? Math.sin(xx * 0.035) * 3 : Math.sin(xx * 0.018 + i * 2.1) * 9 + Math.sin(xx * 0.051 + i) * 4;
+    for (let i = 0; i < this.layerBounds.length; i++) {
+      const y0 = Y(bounds[i]), y1 = Math.min(H + 20, Y(bounds[i + 1]));
+      if (y1 < -20 || y0 > H + 20) continue;
+      const base = G.layers[i][1];
+      const gr = x.createLinearGradient(0, Math.max(-20, y0), 0, y1);
+      gr.addColorStop(0, shade(base, 0.06)); gr.addColorStop(1, shade(base, -0.07));
+      x.fillStyle = gr; x.beginPath();
+      x.moveTo(0, y0 + wave(i, 0));
+      for (let xx = 0; xx <= W; xx += 16) x.lineTo(xx, y0 + wave(i, xx));
+      x.lineTo(W, y1 + 40); x.lineTo(0, y1 + 40); x.closePath(); x.fill();
+      // darker rim under each border
+      if (i > 0) { x.strokeStyle = shade(base, -0.12); x.lineWidth = 5; x.beginPath(); for (let xx = 0; xx <= W; xx += 16) x[xx ? 'lineTo' : 'moveTo'](xx, y0 + wave(i, xx) + 2); x.stroke(); }
+    }
+    // grass lip on top of the first layer
+    if (Y(0) > -20) {
+      x.fillStyle = '#5fbf4a'; x.beginPath(); x.moveTo(0, Y(0) - 6);
+      for (let xx = 0; xx <= W; xx += 12) x.lineTo(xx, Y(0) - 8 - Math.abs(Math.sin(xx * 0.3)) * 7);
+      x.lineTo(W, Y(0) + 10); x.lineTo(0, Y(0) + 10); x.closePath(); x.fill();
+    }
+    // pebbles, roots and sparkly gems, placed deterministically so they scroll smoothly
+    const step = 0.25, j0 = Math.floor(topDepth / step) - 1, j1 = Math.ceil((topDepth + H / pxPerM) / step) + 1;
+    for (let j = Math.max(1, j0); j <= j1; j++) {
+      const d = j * step, li = this.layerAt(d), base = G.layers[li][1];
+      for (let k = 0; k < 2; k++) {
+        const r1 = rnd(j * 7 + k), r2 = rnd(j * 13 + k * 3), r3 = rnd(j * 29 + k * 5);
+        const px = r1 * W, py = Y(d + r2 * step), sz = 4 + r3 * 11;
+        if (Math.abs(px - W / 2) < block * 1.3) continue;
+        if (r3 > 0.93 && li >= 2) { // gem
+          x.fillStyle = ['#7ff6ff', '#ff7af6', '#fff17a'][j % 3]; x.beginPath(); x.moveTo(px, py - sz); x.lineTo(px + sz * 0.6, py); x.lineTo(px, py + sz); x.lineTo(px - sz * 0.6, py); x.fill();
+          continue;
+        }
+        if (r3 < 0.12 && li === 0) { // root
+          x.strokeStyle = shade(base, -0.2); x.lineWidth = 3; x.lineCap = 'round'; x.beginPath(); x.moveTo(px, py);
+          x.quadraticCurveTo(px + 18, py + 14, px + 6, py + 34); x.stroke(); continue;
+        }
+        x.fillStyle = shade(base, r2 > 0.5 ? 0.12 : -0.14);
+        x.beginPath(); x.ellipse(px, py, sz, sz * 0.7, r1 * 3, 0, Math.PI * 2); x.fill();
+        x.fillStyle = 'rgba(255,255,255,0.18)'; x.beginPath(); x.ellipse(px - sz * 0.3, py - sz * 0.25, sz * 0.35, sz * 0.22, 0, 0, Math.PI * 2); x.fill();
       }
     }
-    // dug tunnel
-    x.fillStyle = 'rgba(0,0,0,0.35)';
-    x.fillRect(W / 2 - block * 1.1, Math.max(0, -topDepth * pxPerM), block * 2.2, eggY - Math.max(0, -topDepth * pxPerM));
+    // dug tunnel: rounded, darker inside with a soft edge
+    const tTop = Math.max(-20, Y(0)), tw = block * 1.15;
+    if (eggY > tTop) {
+      const tg = x.createLinearGradient(W / 2 - tw, 0, W / 2 + tw, 0);
+      tg.addColorStop(0, 'rgba(0,0,0,0.12)'); tg.addColorStop(0.5, 'rgba(0,0,0,0.42)'); tg.addColorStop(1, 'rgba(0,0,0,0.12)');
+      x.fillStyle = tg; x.beginPath();
+      x.moveTo(W / 2 - tw, tTop); x.lineTo(W / 2 + tw, tTop); x.lineTo(W / 2 + tw, eggY); x.arc(W / 2, eggY, tw, 0, Math.PI); x.closePath(); x.fill();
+    }
     // egg
     const wob = Math.sin(this.t * 20) * 0.15;
     x.save(); x.translate(W / 2, eggY); x.rotate(wob);
     const ew = block * 1.6, eh = block * 2;
-    x.fillStyle = this.source === 'golden' ? '#ffd23f' : '#fff6e6';
-    x.beginPath(); x.ellipse(0, 0, ew / 2, eh / 2, 0, 0, Math.PI * 2); x.fill();
-    x.lineWidth = 6; x.strokeStyle = 'rgba(0,0,0,0.5)'; x.stroke();
-    x.fillStyle = '#' + new THREE.Color(G.accent).getHexString();
-    [[-0.2, -0.2], [0.18, 0.05], [-0.05, 0.28], [0.22, -0.3]].forEach(([a, b]) => { x.beginPath(); x.arc(a * ew, b * eh, ew * 0.1, 0, Math.PI * 2); x.fill(); });
+    const gold = this.source === 'golden';
+    const eggPath = () => { x.beginPath(); x.moveTo(0, -eh / 2); x.bezierCurveTo(ew * 0.62, -eh / 2, ew * 0.56, eh / 2, 0, eh / 2); x.bezierCurveTo(-ew * 0.56, eh / 2, -ew * 0.62, -eh / 2, 0, -eh / 2); x.closePath(); };
+    const eg = x.createRadialGradient(-ew * 0.18, -eh * 0.2, ew * 0.08, 0, 0, eh * 0.62);
+    eg.addColorStop(0, gold ? '#fff3b0' : '#ffffff'); eg.addColorStop(0.6, gold ? '#ffd23f' : '#fff3dc'); eg.addColorStop(1, gold ? '#d99a10' : '#e3d2b4');
+    x.shadowColor = 'rgba(0,0,0,0.35)'; x.shadowBlur = 14; x.shadowOffsetY = 6;
+    eggPath(); x.fillStyle = eg; x.fill();
+    x.shadowColor = 'transparent';
+    x.lineWidth = 3; x.strokeStyle = 'rgba(80,50,20,0.35)'; x.stroke();
+    x.save(); eggPath(); x.clip();
+    const acc = gold ? '#ffffff' : '#' + new THREE.Color(G.accent).getHexString();
+    x.fillStyle = acc;
+    [[-0.22, -0.22, 0.12], [0.2, -0.05, 0.1], [-0.08, 0.3, 0.11], [0.24, -0.34, 0.07], [0.12, 0.33, 0.07]].forEach(([a, b, r]) => { x.beginPath(); x.ellipse(a * ew, b * eh, ew * r, ew * r * 0.85, 0, 0, Math.PI * 2); x.fill(); });
+    x.strokeStyle = acc; x.lineWidth = ew * 0.07; x.lineJoin = 'round'; x.beginPath();
+    for (let i = 0; i <= 10; i++) x[i ? 'lineTo' : 'moveTo'](-ew / 2 + i * ew / 10, eh * 0.1 + (i % 2 ? -1 : 1) * eh * 0.04); x.stroke();
+    x.restore();
+    x.fillStyle = 'rgba(255,255,255,0.7)'; x.beginPath(); x.ellipse(-ew * 0.2, -eh * 0.24, ew * 0.08, eh * 0.12, -0.4, 0, Math.PI * 2); x.fill();
     x.restore();
     // speed lines
     x.strokeStyle = 'rgba(255,255,255,0.45)'; x.lineWidth = 4;

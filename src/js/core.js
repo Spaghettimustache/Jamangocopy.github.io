@@ -126,7 +126,7 @@ const Save = {
       pets: [], equipped: [], discovered: {}, slots: CONFIG.START_SLOTS,
       perks: {}, boosts: { xp: 0, luck: 0, money: 0 },
       plots: {}, reps: 0, hatches: 0, drops: 0, bestDepth: 0,
-      settings: { sound: true, music: true, shadows: true, quality: 'high', sens: 1, invertY: false },
+      settings: { sound: true, music: true, shadows: true, quality: (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) ? 'medium' : 'high', sens: 1, invertY: false },
       createdAt: Date.now(), lastSave: Date.now(), tutorial: 0,
       pos: null,
     };
