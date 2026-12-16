@@ -24,9 +24,12 @@ const PetFactory = {
       cone: new THREE.ConeGeometry(0.5, 1, 14), tor: new THREE.TorusGeometry(0.5, 0.09, 8, 28),
       arc: new THREE.TorusGeometry(0.5, 0.16, 6, 14, Math.PI), oct: new THREE.OctahedronGeometry(0.5, 0),
       box: GEO.box, star: starGeo,
+      rb: roundedBox(1, 1, 1, 0.3, 3),   // Roblox-style smooth block used for bodies, heads and limbs
     };
     return this.G;
   },
+  // limb as a soft square post (blocky but smooth)
+  post(r, L) { const k = 'p' + r + '_' + L; return this._caps[k] || (this._caps[k] = roundedBox(r * 2, Math.max(r * 2, L), r * 2, r * 0.7, 2)); },
   cap(r, L) { const k = r + '_' + L; return this._caps[k] || (this._caps[k] = new THREE.CapsuleGeometry(r, Math.max(0.01, L - 2 * r), 4, 10)); },
 
   // Merge parts (geometry + matrix + colour, or a per-vertex colour function) into one geometry
@@ -69,13 +72,19 @@ const PetFactory = {
     const _m = (x, y, z, sx, sy, sz, rx, ry, rz) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
     const add = (b, geo, c, x, y, z, sx, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0, vc) =>
       b.parts.push({ geo, c, vc, m: _m(x - b.pivot[0], y - b.pivot[1], z - b.pivot[2], sx, sy, sz, rx, ry, rz) });
-    const S = (b, c, x, y, z, sx, sy, sz, rx, ry, rz) => add(b, G.s, c, x, y, z, sx, sy, sz, rx, ry, rz);
+    // Blocky-but-smooth: anything big enough to read as a body part becomes a rounded block;
+    // eyes and tiny details stay round so faces keep their glossy look.
+    const BLOCK = 0.86, R = (b) => b !== B.eyes;
+    const S = (b, c, x, y, z, sx, sy, sz, rx, ry, rz) => {
+      if (R(b) && Math.max(sx, sy, sz) >= 0.2 && Math.min(sx, sy, sz) >= 0.035) add(b, G.rb, c, x, y, z, sx * BLOCK, sy * BLOCK, sz * BLOCK, rx, ry, rz);
+      else add(b, G.s, c, x, y, z, sx, sy, sz, rx, ry, rz);
+    };
     // limb as a capsule between two points
     const limb = (b, c, x0, y0, z0, x1, y1, z1, r) => {
       const d = new THREE.Vector3(x1 - x0, y1 - y0, z1 - z0), L = d.length();
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
       const m = new THREE.Matrix4().compose(new THREE.Vector3((x0 + x1) / 2 - b.pivot[0], (y0 + y1) / 2 - b.pivot[1], (z0 + z1) / 2 - b.pivot[2]), q, new THREE.Vector3(1, 1, 1));
-      b.parts.push({ geo: this.cap(r, L + r * 2), c, m });
+      b.parts.push({ geo: r >= 0.05 ? this.post(r * 0.95, L + r * 1.6) : this.cap(r, L + r * 2), c, m });
     };
 
     // per type: body, head (hy, hz, hs), eye placement, back line, tail pivot
@@ -227,7 +236,7 @@ const PetFactory = {
       case 'fruit': {
         body = { y: 0.62, rx: 0.45, ry: 0.5, rz: 0.4, z: 0 };
         const rb = (x, y) => new THREE.Color().setHSL(((y - 0.1) / 1.1 + 0.98) % 1, 0.85, 0.58).getHex();
-        add(B.main, G.s, 0, 0, 0.62, 0, 0.9, 1.04, 0.8, 0, 0, 0.12, rb);
+        add(B.main, G.rb, 0, 0, 0.62, 0, 0.8, 0.9, 0.7, 0, 0, 0.12, rb);
         hs = 0.85; hy = 0.62; hz = 0.02;
         eye = { x: 0.17, y: 0.7, z: 0.35, s: 0.17 };
         mouth = { y: 0.55, z: 0.39, s: 0.07 };

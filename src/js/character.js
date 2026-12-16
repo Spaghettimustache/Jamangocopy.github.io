@@ -281,6 +281,43 @@ class Character {
     this._blend(this.blendT < 0.5 ? damp(12, dt) : 1);
   }
 
+  /* ----- overhead throw: k 0..1 (wind-up 0-0.45, release at 0.45, follow-through after) ----- */
+  poseThrow(k, t) {
+    const dt = this._mode('throw', t);
+    this._snap();
+    this.resetLimbs();
+    const A = this.armL, B = this.armR, LL = this.legL, LR = this.legR;
+    const e = x => 1 - Math.pow(1 - U.clamp(x, 0, 1), 3);
+    const wind = e(k / 0.45), whip = e((k - 0.45) / 0.14), rest = e((k - 0.7) / 0.3);
+    // arms: overhead -> far back -> whip forward -> relax
+    const back = -Math.PI - 0.55 * wind;                       // behind the head
+    const fwd = -0.55;                                          // pointing forward/down after release
+    const armX = U.lerp(U.lerp(back, fwd, whip), -0.15, rest);
+    const bend = U.lerp(-0.9 * wind, -0.15, whip);
+    A.up.rotation.set(armX, 0, 0.22); B.up.rotation.set(armX, 0, -0.22);
+    A.low.rotation.x = bend; B.low.rotation.x = bend;
+    // body: lean back on the wind-up, snap forward on release
+    const pitch = U.lerp(U.lerp(-0.32 * wind, 0.42, whip), 0.05, rest);
+    const twist = U.lerp(0.25 * wind, -0.2, whip) * (1 - rest);
+    // legs: step into the throw (left leg forward, right leg back)
+    const step = U.lerp(wind * 0.6, 1, whip) * (1 - rest * 0.6);
+    LL.up.rotation.x = -0.55 * step; LL.low.rotation.x = 0.35 * step;
+    LR.up.rotation.x = 0.4 * step; LR.low.rotation.x = 0.25 * step + 0.2 * wind * (1 - whip);
+    this.body.position.y = 1.0 - 0.1 * step - 0.06 * whip * (1 - rest);
+    this.body.position.z = 0.12 * whip * (1 - rest);
+    this.body.quaternion.setFromEuler(new THREE.Euler(pitch, twist, 0, 'YXZ'));
+    this.head.rotation.x = -pitch * 0.6 - 0.15 * wind * (1 - whip);
+    this.setFace(k < 0.5 ? 'effort' : 'wow');
+    this.updateFace(dt);
+    this._blend(this.blendT < 0.15 ? damp(18, dt) : damp(28, dt));
+  }
+  // world position between both hands (to keep a held object in them)
+  handsWorld(out = new THREE.Vector3()) {
+    this.root.updateMatrixWorld(true);
+    const a = this.armL.low.localToWorld(new THREE.Vector3(0, -0.47, 0)), b = this.armR.low.localToWorld(new THREE.Vector3(0, -0.47, 0));
+    return out.copy(a).add(b).multiplyScalar(0.5);
+  }
+
   /* ----- IK helpers ----- */
   // aim a 2-bone limb so its end reaches target (both in body space)
   aim(limb, target, bend) {

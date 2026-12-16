@@ -42,7 +42,7 @@ no install, no internet and no server needed.
   Sunny Meadow · Candy Cane Grove · Mushroom Hollow · Desert Oasis · Coral Lagoon · Lava Gardens · Crystal Cavern · Cosmic Garden.
 - **A detailed player character**: smooth sculpted body and face (glossy eyes that blink, brows, smile), and blended
   idle (breathing, looking around), walk and run (leans into turns), jump, fall and landing-squash animations.
-- **50 pets** with unique smooth 3D models that move in their own way (trot, hop, squish, waddle, scurry, swim, stomp, fly),
+- **50 pets** with unique blocky-but-smooth 3D models (rounded blocks, toy style) that move in their own way (trot, hop, squish, waddle, scurry, swim, stomp, fly),
   blink, wag their tails and have one of 5 **personalities** (Playful, Sleepy, Proud, Shy, Hyper) that decides their idle tricks.
   **7 rarities** (Common, Uncommon, Rare, Epic, Legendary, Mythical, Secret),
   luck bonuses, income, inventory, equip/unequip, *Equip Best*, selling, a hatch animation and a **Pet Dex**.
@@ -56,6 +56,24 @@ no install, no internet and no server needed.
   copy/load save code (backup between devices), reset progress.
 - **Automatic saving** to `localStorage` every 5 seconds and whenever the tab is hidden or closed.
 - Sound effects and music are generated in code (Web Audio), so there are no audio files.
+- **3D egg throw:** the player winds up and throws the egg in an arc. It lands with a crater, drills into the ground and
+  the camera follows it down a 3D tunnel through each soil layer (roots, gems, fossils). The pet then bursts out of the crater.
+
+### Owner panel (admin)
+Add `?=owner` to the end of the game link, for example:
+
+```
+https://spaghettimustache.github.io/push-up-gardens/?=owner
+```
+
+`?owner`, `?role=owner` and `#owner` work too. The secret part is removed from the address bar, and a 👑 **ADMIN**
+button appears in the HUD (it stays after reloads until you press *Leave owner mode*). The panel can:
+add money, add levels, set XP and luck multipliers, force the rarity of every hatch, change walk speed, fly
+(hold Space / Jump), make crops grow instantly, unlock all gardens, push-ups, pet slots, perks and boosts,
+drop free eggs, give any pet (or one of each) and complete the Dex.
+
+> There are no accounts or servers behind the game, so owner mode is stored in the browser save. Anyone who
+> opens the owner link gets the panel for **their own** save; it cannot change other players' games.
 
 ### Graphics and performance
 - Rounded geometry everywhere, procedural textures (grass, cobbles, wood, bark, sand, snow, rock), filmic tone mapping,
@@ -78,8 +96,9 @@ src/
   js/world.js              ← renderer, lights, sky, plaza, shared garden LAYOUT + 8 THEMES
   js/character.js          ← smooth player model, blended locomotion, 20 push-up animations (IK)
   js/pets.js               ← rigged 3D pets, movement styles, personalities, hatch roll, thumbnails
-  js/drop.js               ← particles, drop meter → dig → hatch sequence
+  js/drop.js               ← particles, drop meter → 3D throw → 3D dig tunnel → hatch sequence
   js/ui.js                 ← HUD + every menu
+  js/admin.js              ← owner panel (?=owner link)
   js/main.js               ← game state, input, camera, economy, main loop
 vendor/three.min.js        ← Three.js r158 (MIT, see vendor/three.LICENSE)
 tools/build.mjs            ← bundles everything into index.html

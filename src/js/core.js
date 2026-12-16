@@ -128,7 +128,7 @@ const Save = {
       plots: {}, reps: 0, hatches: 0, drops: 0, bestDepth: 0,
       settings: { sound: true, music: true, shadows: true, quality: (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) ? 'medium' : 'high', sens: 1, invertY: false },
       createdAt: Date.now(), lastSave: Date.now(), tutorial: 0,
-      pos: null,
+      pos: null, owner: false, admin: null,
     };
   },
   load() {

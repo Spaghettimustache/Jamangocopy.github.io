@@ -74,8 +74,9 @@ const Input = {
     el.addEventListener('wheel', e => { Game.cam.dist = U.clamp(Game.cam.dist + Math.sign(e.deltaY) * 1.2, 5, 26); e.preventDefault(); }, { passive: false });
     el.addEventListener('contextmenu', e => e.preventDefault());
     const jb = $('jumpBtn');
-    jb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.jump = true; });
-    jb.addEventListener('pointerup', () => { this.jump = false; });
+    jb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.jump = true; this.jumpHeld = true; });
+    jb.addEventListener('pointerup', () => { this.jump = false; this.jumpHeld = false; });
+    ['pointerleave', 'pointercancel'].forEach(ev => jb.addEventListener(ev, () => { this.jumpHeld = false; }));
     if ('ontouchstart' in window || navigator.maxTouchPoints > 0) { this.touch = true; document.body.classList.add('touch'); }
     // stop iOS rubber-banding / double-tap zoom
     document.addEventListener('touchmove', e => { if (!e.target.closest('.scrollable')) e.preventDefault(); }, { passive: false });
@@ -115,6 +116,7 @@ const Game = {
 
   init() {
     S = Save.load();
+    Admin.checkLink();
     Sound.enabled = S.settings.sound; Sound.music = S.settings.music;
     const canvas = $('game');
     World.init(canvas);
@@ -146,14 +148,13 @@ const Game = {
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
     World.resize(w, h); this.w = w; this.h = h;
-    if (Drop.phase === 'fall') Drop.resizeFall();
   },
 
   /* ---------- economy ---------- */
   income() { return S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? PETS[p.p].income : 0); }, 0); },
   luckMultiplier() {
     const bonus = S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? PETS[p.p].luck : 0); }, 0);
-    return (1 + bonus) * (S.boosts.luck > Date.now() ? 2 : 1);
+    return (1 + bonus) * (S.boosts.luck > Date.now() ? 2 : 1) * Admin.luck();
   },
   power() { return powerForLevel(S.level) + Math.floor(S.exercise * 1.5); },
   addMoney(n, track = true) { S.money += n; if (track) S.totalMoney += n; },
@@ -355,6 +356,7 @@ const Game = {
     const n = World.gardens[gi].plots.length;
     if (!S.plots[gi]) S.plots[gi] = [];
     while (S.plots[gi].length < n) S.plots[gi].push(Date.now() - GARDENS[gi].growSec * 1000);
+    if (Admin.instantCrops()) return 1;
     return U.clamp((Date.now() - S.plots[gi][k]) / (GARDENS[gi].growSec * 1000), 0, 1);
   },
   harvest(gi, k, auto) {
@@ -495,7 +497,7 @@ const Game = {
         const xp = Math.round(ex.xp * G.xpMult * (S.boosts.xp > Date.now() ? 2 : 1));
         const cash = ex.cash * G.xpMult * (S.boosts.money > Date.now() ? 2 : 1);
         this.addMoney(cash);
-        this.addXp(xp);
+        this.addXp(xp * Admin.xpMult());
         Sound.play('rep');
         FX.pop(st.pos.clone().setY(2.6), `+${U.num(xp)} XP`, '#7ff6ff');
         if (ps.reps % 2 === 0) FX.pop(st.pos.clone().add(new THREE.Vector3(0.8, 2, 0)), '+' + U.money(cash), '#5fe06a');
@@ -546,17 +548,18 @@ const Game = {
   updateWalk(dt, t) {
     const P = this.player, mv = Input.read();
     const fx = -Math.sin(this.cam.yaw), fz = -Math.cos(this.cam.yaw), rx = Math.cos(this.cam.yaw), rz = -Math.sin(this.cam.yaw);
-    const maxSpeed = 11 * (S.perks.speed ? 1.35 : 1) * (Input.keys.shift ? 0.45 : 1); // full stick / keys = run, Shift or a light push = walk
+    const maxSpeed = 11 * (S.perks.speed ? 1.35 : 1) * Admin.speed() * (Input.keys.shift ? 0.45 : 1); // full stick / keys = run, Shift or a light push = walk
     const wx = (fx * mv.y + rx * mv.x) * maxSpeed, wz = (fz * mv.y + rz * mv.x) * maxSpeed;
     const acc = P.grounded ? 12 : 4;
     P.vel.x = U.lerp(P.vel.x, wx, Math.min(1, dt * acc)); P.vel.z = U.lerp(P.vel.z, wz, Math.min(1, dt * acc));
     P.pos.x += P.vel.x * dt; P.pos.z += P.vel.z * dt;
     const sp = Math.hypot(P.vel.x, P.vel.z); P.speed = sp;
     if (Math.hypot(wx, wz) > 0.5) P.yaw = U.angleLerp(P.yaw, Math.atan2(wx, wz), 1 - Math.exp(-dt * 11));
-    if ((Input.keys[' '] || Input.jump) && P.grounded) { P.vy = 12 * (S.perks.jump ? 1.25 : 1); P.grounded = false; Sound.play('jump'); Input.jump = false; }
+    if (Admin.fly() && (Input.keys[' '] || Input.jump || Input.jumpHeld)) { P.vy = Math.max(P.vy, P.pos.y < 60 ? 9 : 0); P.grounded = false; Input.jump = false; }
+    else if ((Input.keys[' '] || Input.jump) && P.grounded) { P.vy = 12 * (S.perks.jump ? 1.25 : 1); P.grounded = false; Sound.play('jump'); Input.jump = false; }
     P.vy -= 32 * dt; P.pos.y += P.vy * dt;
     if (P.pos.y <= 0) { if (!P.grounded && P.vy < -8) FX.dust(P.pos, 8, 0xffffff, 1.3); P.pos.y = 0; P.vy = 0; P.grounded = true; }
-    this.collide(P.pos);
+    if (!(Admin.fly() && P.pos.y > 5)) this.collide(P.pos);
     if (P.grounded && sp > 2) { this.stepT = (this.stepT || 0) + dt * sp; if (this.stepT > 3.2) { this.stepT = 0; Sound.play('step'); if (sp > 8) FX.dust(P.pos, 2, 0xffffff, 0.6); } }
     const gi = this.gardenAt(P.pos.x, P.pos.z);
     if (gi >= 0 && S.gardens.includes(gi)) S.lastGarden = gi;
@@ -636,7 +639,8 @@ const Game = {
     this.saveTimer += dt; if (this.saveTimer > CONFIG.AUTOSAVE_SECONDS) { this.saveTimer = 0; this.save(); if (UI.open === 'shop' || UI.open === 'gardens' || UI.open === 'upgrades') UI.refresh(); }
     this.boardTimer += dt; if (this.boardTimer > 15) { this.boardTimer = 0; this.updateBoard(); }
 
-    World.renderer.render(this.scene, this.camera);
+    if (Drop.dig) Drop.dig.render(World.renderer); // underground dive
+    else World.renderer.render(this.scene, this.camera);
   },
 };
 

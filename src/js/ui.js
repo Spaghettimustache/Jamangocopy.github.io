@@ -18,6 +18,7 @@ const UI = {
     bind('btnUpgrades', () => this.show('upgrades'));
     bind('btnBoard', () => this.show('leaderboard'));
     bind('btnSettings', () => this.show('settings'));
+    bind('btnAdmin', () => this.show('admin'));
     bind('modalClose', () => this.close());
     $('modalWrap').addEventListener('pointerdown', e => { if (e.target === $('modalWrap')) this.close(); });
     $('dropBtn').addEventListener('click', e => { e.stopPropagation(); Sound.init(); Game.tryDrop(); });
@@ -85,7 +86,7 @@ const UI = {
   refresh() { if (this.open) this.render(); },
 
   render() {
-    const titles = { pets: '🐾 Pets', dex: '📖 Pet Dex', gardens: '🗺️ Gardens', shop: '🛒 Shop', upgrades: '💪 Push-up Upgrades', leaderboard: '🏆 Leaderboards', settings: '⚙️ Settings' };
+    const titles = { pets: '🐾 Pets', dex: '📖 Pet Dex', gardens: '🗺️ Gardens', shop: '🛒 Shop', upgrades: '💪 Push-up Upgrades', leaderboard: '🏆 Leaderboards', settings: '⚙️ Settings', admin: '👑 Owner Panel' };
     $('modalTitle').textContent = titles[this.open];
     const tabs = {
       shop: [['eggs', '🥚 Eggs'], ['boosts', '⚡ Boosts'], ['perks', '⭐ Perks'], ['slots', '🐾 Pet Slots']],
@@ -97,7 +98,7 @@ const UI = {
     tabEl.querySelectorAll('.tab').forEach(b => b.onclick = () => { Sound.play('click'); this.tab = b.dataset.tab; this.render(); });
     const body = $('modalBody');
     const scroll = body.scrollTop;
-    body.innerHTML = this['render_' + this.open]();
+    body.innerHTML = this.open === 'admin' ? Admin.render() : this['render_' + this.open]();
     body.scrollTop = scroll;
     body.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', e => {
       e.stopPropagation();
@@ -358,6 +359,7 @@ const UI = {
         if (S.level < ex.level || S.exercises.includes(i) || !Game.spend(ex.price)) return;
         S.exercises.push(i); S.exercise = i; Sound.play('buy'); this.toast(`💪 Learned ${ex.n}!`, '#5fe06a'); Game.updatePushHud(); break;
       }
+      case 'adm': Admin.action(arg); return;
       case 'useEx': S.exercise = +arg; Game.updatePushHud(); break;
     }
     Game.save();

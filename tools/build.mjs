@@ -9,7 +9,7 @@ const read = p => readFileSync(join(root, p), 'utf8');
 
 // Order matters: later files use globals from earlier ones.
 const SCRIPTS = ['src/js/data.js', 'src/js/core.js', 'src/js/gfx.js', 'src/js/world.js', 'src/js/character.js',
-  'src/js/pets.js', 'src/js/drop.js', 'src/js/ui.js', 'src/js/main.js'];
+  'src/js/pets.js', 'src/js/drop.js', 'src/js/ui.js', 'src/js/admin.js', 'src/js/main.js'];
 
 const three = read('vendor/three.min.js');
 const game = SCRIPTS.map(f => `/* ===== ${f} ===== */\n` + read(f)).join('\n');

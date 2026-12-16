@@ -92,13 +92,114 @@ function makeEgg(gIndex, golden) {
   return g;
 }
 
+/* =========================================================================
+   DIG — the 3D underground dive: a lumpy soil shaft with layered walls, rocks, roots,
+   fossils and glowing gems; the egg spins down it with a lamp, dust and the camera chasing.
+   ========================================================================= */
+const Dig = {
+  build(gi, depthTarget, golden) {
+    const G = GARDENS[gi], M = 1.6, R = 2.8, maxD = depthTarget + 5;
+    const scene = new THREE.Scene(), own = [];
+    const bg = new THREE.Color(G.layers[0][1]).multiplyScalar(0.25);
+    scene.background = bg.clone(); scene.fog = new THREE.Fog(bg.clone(), 5, 24);
+    scene.add(new THREE.HemisphereLight(0xfff2dd, 0x2a1a10, 1.1));
+    const lamp = new THREE.PointLight(golden ? 0xffd970 : 0xffe6c0, 9, 14, 1.4); scene.add(lamp);
+    const rnd = seeded(gi * 97 + Math.floor(depthTarget * 10));
+    const bounds = Drop.layerBounds;
+    bounds.forEach((b, i) => {
+      const d0 = b, d1 = Math.min(i + 1 < bounds.length ? bounds[i + 1] : 1e9, maxD);
+      if (d1 <= d0) return;
+      const h = (d1 - d0) * M;
+      const geo = new THREE.CylinderGeometry(R, R, h, 32, Math.max(2, Math.round(h / 1.2)), true);
+      const p = geo.attributes.position;
+      for (let v = 0; v < p.count; v++) {           // lumpy, natural-looking walls
+        const x = p.getX(v), z = p.getZ(v), y = p.getY(v) - d0 * M - h / 2, a = Math.atan2(z, x);
+        const n = 1 + Math.sin(y * 1.3 + a * 5) * 0.06 + Math.sin(y * 0.55 - a * 3) * 0.08 + Math.sin(a * 9 + y * 2.1) * 0.03;
+        p.setX(v, x * n); p.setZ(v, z * n);
+      }
+      geo.computeVertexNormals();
+      const tex = TEX.soil.clone(); tex.repeat.set(6, Math.max(1, h / 2.5)); tex.needsUpdate = true;
+      const mat = new THREE.MeshStandardMaterial({ color: G.layers[i][1], map: tex, roughness: 1, side: THREE.BackSide });
+      const wall = new THREE.Mesh(geo, mat); wall.position.y = -d0 * M - h / 2; scene.add(wall);
+      own.push(geo, mat, tex);
+      if (i > 0) {   // glowing seam where a new layer starts
+        const sg = new THREE.TorusGeometry(R * 0.96, 0.14, 8, 48), sm = new THREE.MeshBasicMaterial({ color: new THREE.Color(G.layers[i][1]).lerp(new THREE.Color(0xffffff), 0.45), toneMapped: false });
+        const seam = new THREE.Mesh(sg, sm); seam.rotation.x = Math.PI / 2; seam.position.y = -d0 * M; scene.add(seam); own.push(sg, sm);
+      }
+    });
+    // wall decorations (instanced)
+    Batch.begin(); Batch.setRegion('dig', false, false);
+    const gemCols = [G.accent, 0x7ff6ff, 0xff7af6, 0xfff17a];
+    for (let d = 0.6; d < maxD; d += 0.38) {
+      const li = Drop.layerAt(d), base = new THREE.Color(G.layers[li][1]);
+      const a = rnd() * Math.PI * 2, y = -d * M + (rnd() - 0.5) * 0.6, r = rnd();
+      const at = k => [Math.cos(a) * R * k, Math.sin(a) * R * k];
+      if (li === 0 && r < 0.3) {                                   // roots hanging out of the wall
+        const [x, z] = at(0.97);
+        Batch.addRot('capsule', x, y, z, 0.09, 0.45 + rnd() * 0.3, 0.09, rnd() - 0.5, 0, (rnd() - 0.5) * 1.2, 0x6b4a2b, 'bark');
+      } else if (li >= 1 && r < 0.16) {                            // glowing gems
+        const [x, z] = at(0.94), sz = 0.25 + rnd() * 0.25;
+        Batch.addRot('octa', x, y, z, sz, sz * 1.7, sz, rnd(), a, rnd(), gemCols[Math.floor(rnd() * 4)], 'glow');
+      } else if (li === 3 && r < 0.32) {                           // fossils
+        const [x, z] = at(0.95);
+        Batch.addRot('capsule', x, y, z, 0.12, 0.35, 0.12, 0, a, Math.PI / 2, 0xf3ead6, 'std');
+        Batch.add('sphereLo', x + Math.sin(a) * 0.45, y, z - Math.cos(a) * 0.45, 0.28, 0.28, 0.28, 0, 0xf3ead6);
+        Batch.add('sphereLo', x - Math.sin(a) * 0.45, y, z + Math.cos(a) * 0.45, 0.28, 0.28, 0.28, 0, 0xf3ead6);
+      } else {                                                     // rocks of the layer's colour
+        const [x, z] = at(0.98), sz = 0.35 + rnd() * 0.7;
+        Batch.addRot('rock', x, y, z, sz, sz * 0.75, sz, rnd() * 3, rnd() * 3, 0, base.clone().offsetHSL(0, -0.05, (rnd() - 0.5) * 0.2).getHex(), 'stone');
+      }
+    }
+    Batch.end(scene);
+    // floating dust motes all the way down (they rush past as the egg falls)
+    const n = Math.min(900, Math.round(maxD * 14)), pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { const a = rnd() * 6.28, r = Math.sqrt(rnd()) * R * 0.85; pos[i * 3] = Math.cos(a) * r; pos[i * 3 + 1] = -rnd() * maxD * M; pos[i * 3 + 2] = Math.sin(a) * r; }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const pm = new THREE.PointsMaterial({ map: TEX.soft, color: 0xffe9c8, size: 0.14, transparent: true, depthWrite: false, opacity: 0.8 });
+    scene.add(new THREE.Points(pg, pm)); own.push(pg, pm);
+    // the egg, with a soft glow under it
+    const egg = makeEgg(gi, golden); egg.scale.setScalar(0.9); scene.add(egg);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, color: golden ? 0xffd23f : G.accent, transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    glow.scale.setScalar(2.2); scene.add(glow); own.push(glow.material);
+    const cam = new THREE.PerspectiveCamera(72, 1, 0.1, 40);
+    const layerBg = bounds.map((b, i) => new THREE.Color(G.layers[i][1]).multiplyScalar(0.22));
+    return {
+      scene, cam, egg, t: 0, landed: false,
+      update(dt, depth, k) {
+        this.t += dt;
+        const y = -depth * M - 0.6, t = this.t;
+        egg.position.set(Math.sin(t * 2.3) * 0.15, y, Math.cos(t * 1.7) * 0.15);
+        egg.rotation.set(Math.sin(t * 3) * 0.25 * (1 - k), egg.rotation.y + dt * (2 + 10 * (1 - k)), Math.cos(t * 2.4) * 0.2 * (1 - k));
+        glow.position.set(egg.position.x, y + 0.5, egg.position.z);
+        glow.material.opacity = 0.22 + Math.sin(t * 6) * 0.08;
+        lamp.position.set(1.4, y + 2.2, 1.2);
+        // camera chases the egg from above, swaying gently, looking down the shaft
+        const sway = 1 - k * 0.7;
+        cam.position.set(Math.sin(t * 0.6) * 0.7 * sway, y + 4.2 - k * 1.2, 1.25 + Math.cos(t * 0.5) * 0.4 * sway);
+        cam.lookAt(egg.position.x * 0.5, y - 2.2 + k * 1.6, egg.position.z * 0.5);
+        const li = Drop.layerAt(depth);
+        scene.background.lerp(layerBg[li], Math.min(1, dt * 3)); scene.fog.color.copy(scene.background);
+        if (k >= 1 && !this.landed) { this.landed = true; Sound.play('thud'); }
+      },
+      render(renderer) {
+        this.cam.aspect = Game.camera.aspect; this.cam.updateProjectionMatrix();
+        renderer.render(scene, this.cam);
+      },
+      dispose() {
+        scene.traverse(o => { if (o.isInstancedMesh) o.dispose(); });
+        own.forEach(x => x.dispose && x.dispose());
+      },
+    };
+  },
+};
+
 const Drop = {
   active: false, phase: '', t: 0,
   init() {
     this.el = {
       meter: document.getElementById('meter'), marker: document.getElementById('meterMarker'), zone: document.getElementById('meterZone'),
       meterText: document.getElementById('meterText'), meterInfo: document.getElementById('meterInfo'),
-      fall: document.getElementById('fall'), canvas: document.getElementById('fallCanvas'), depth: document.getElementById('fallDepth'),
+      fall: document.getElementById('fall'), depth: document.getElementById('fallDepth'),
       layer: document.getElementById('fallLayer'), luck: document.getElementById('fallLuck'), gifts: document.getElementById('fallGifts'),
       reveal: document.getElementById('reveal'), flash: document.getElementById('flash'),
     };
@@ -152,16 +253,56 @@ const Drop = {
     else { q = 0.55 + p * 0.3; label = 'WEAK'; color = '#ff6b6b'; Sound.play('error'); }
     this.quality = q;
     this.el.meterText.textContent = label; this.el.meterText.style.color = color;
-    this.phase = 'slam'; this.t = 0;
+    this.phase = 'throw'; this.t = 0; this.impacted = false; this.released = false; this.throwYaw = 0;
+    // landing spot in front of the player, pulled closer if a lamp, tree or prop is in the way
+    const P = Game.player, fwd = new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw));
+    let dist = 5.2 + (q - 1) * 1.6;
+    for (; dist > 3.2; dist -= 0.4) {
+      const x = P.pos.x + fwd.x * dist, z = P.pos.z + fwd.z * dist;
+      if (!World.colliders.some(c => Math.hypot(c.x - x, c.z - z) < c.r + 1.1)) break;
+    }
+    this.land = P.pos.clone().addScaledVector(fwd, dist); this.land.y = 0;
+    this.camT = new THREE.Vector3();
+    Sound.play('whoosh');
     const power = Game.power();
     this.depthTarget = Math.max(0.6, power / 5 * q * U.rand(0.85, 1.15));
     setTimeout(() => { this.el.meter.classList.remove('show'); this.el.meterText.style.color = ''; }, 450);
   },
 
+  // camera direction (around center, at distance dist) with the fewest props in the way
+  clearYaw(center, baseYaw, offsets, dist) {
+    let best = baseYaw + offsets[0], bestScore = Infinity;
+    offsets.forEach((o, i) => {
+      const yaw = baseYaw + o, cx = center.x + Math.sin(yaw) * dist, cz = center.z + Math.cos(yaw) * dist;
+      let score = i * 0.05;
+      for (const c of World.colliders) {
+        const ax = c.x - center.x, az = c.z - center.z, bx = cx - center.x, bz = cz - center.z;
+        const k = U.clamp((ax * bx + az * bz) / (bx * bx + bz * bz), 0, 1.15);
+        const d = Math.hypot(ax - bx * k, az - bz * k);
+        if (d < c.r + 1.2) score += (c.r + 1.2 - d) * (k > 0.3 ? 3 : 1);
+      }
+      if (score < bestScore) { bestScore = score; best = yaw; }
+    });
+    return best;
+  },
+
+  makeCrater() {
+    const G = GARDENS[this.g], g = new THREE.Group();
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(1.05, 32), new THREE.MeshBasicMaterial({ color: 0x1a120b }));
+    hole.rotation.x = -Math.PI / 2; hole.position.y = 0.04; g.add(hole);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.3, 10, 32), new THREE.MeshStandardMaterial({ color: G.layers[0][1], map: TEX.soil, roughness: 1 }));
+    rim.rotation.x = Math.PI / 2; rim.scale.z = 0.55; rim.position.y = 0.06; rim.castShadow = true; g.add(rim);
+    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2 + 0.3, c = new THREE.Mesh(GEO.rock, MAT.solid(G.layers[0][1])); c.position.set(Math.cos(a) * 1.7, 0.12, Math.sin(a) * 1.7); c.scale.setScalar(0.25 + (i % 3) * 0.1); g.add(c); }
+    g.position.copy(this.land); g.scale.setScalar(0.01);
+    Game.scene.add(g); this.crater = g;
+  },
+
   placeEggForHatch() {
     const P = Game.player;
     const fwd = new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw));
-    this.hatchPos = P.pos.clone().addScaledVector(fwd, 3.2);
+    this.hatchPos = this.land && this.source === 'drop' ? this.land.clone() : P.pos.clone().addScaledVector(fwd, 3.2);
+    this.popUp = this.source === 'drop';
+    if (this.popUp) { Sound.play('dig'); FX.burst(this.hatchPos.clone().setY(0.4), [0x8a5a2b, 0x6b4423, GARDENS[this.g].accent, 0xffffff], 22, 7, 0.25); FX.dust(this.hatchPos, 8, 0xe8dcc4, 1.6); }
     this.egg.position.copy(this.hatchPos); this.egg.position.y = 0.3;
     this.egg.rotation.set(0, P.yaw, 0);
     this.egg.scale.setScalar(1.2);
@@ -173,18 +314,7 @@ const Drop = {
     }
     rays.position.copy(this.hatchPos); rays.position.y = 1.4;
     // pick the clearest camera direction (no lamp, tree or prop between the camera and the egg)
-    let best = P.yaw, bestScore = Infinity;
-    [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35].forEach((o, i) => {
-      const yaw = P.yaw + o, cx = this.hatchPos.x + Math.sin(yaw) * 7.5, cz = this.hatchPos.z + Math.cos(yaw) * 7.5;
-      let score = i * 0.05;
-      for (const c of World.colliders) {
-        const ax = c.x - this.hatchPos.x, az = c.z - this.hatchPos.z, bx = cx - this.hatchPos.x, bz = cz - this.hatchPos.z;
-        const k = U.clamp((ax * bx + az * bz) / (bx * bx + bz * bz), 0, 1.15);
-        const d = Math.hypot(ax - bx * k, az - bz * k);
-        if (d < c.r + 1.2) score += (c.r + 1.2 - d) * (k > 0.3 ? 3 : 1);
-      }
-      if (score < bestScore) { bestScore = score; best = yaw; }
-    });
+    const best = this.clearYaw(this.hatchPos, P.yaw, [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35], 7.5);
     this.camYaw = best;
     const camPos = this.hatchPos.clone().add(new THREE.Vector3(Math.sin(best) * 7.5, 0, Math.cos(best) * 7.5));
     rays.lookAt(camPos.x, 1.4, camPos.z);
@@ -206,20 +336,42 @@ const Drop = {
       C.poseHold(t, 1);
       this.egg.position.set(P.pos.x, 3.4 + Math.sin(t * 4) * 0.05, P.pos.z);
       this.egg.rotation.y = P.yaw;
-    } else if (this.phase === 'slam') {
-      const k = Math.min(1, this.t / 0.45);
-      C.poseHold(t, 1 - k);
-      const fwd = new THREE.Vector3(Math.sin(P.yaw), 0, Math.cos(P.yaw));
-      const target = P.pos.clone().addScaledVector(fwd, 2.2);
-      this.egg.position.lerpVectors(new THREE.Vector3(P.pos.x, 3.4, P.pos.z), target, k);
-      this.egg.position.y = 3.4 * (1 - k * k) + 0.2;
-      this.egg.rotation.x = k * 4;
-      if (k >= 1 && !this.slammed) {
-        this.slammed = true;
-        Sound.play('thud'); Game.shake(0.6);
-        FX.burst(target.clone().setY(0.4), [0x8a5a2b, 0x6b4423, 0xa0703a], 26, 8, 0.3);
+    } else if (this.phase === 'throw') {
+      const tt = this.t, REL = 0.36, LAND = 1.18, G = GARDENS[this.g];
+      C.poseThrow(Math.min(1, tt / 0.8), t);
+      const camYaw = this.throwYaw || (this.throwYaw = this.clearYaw(P.pos.clone().lerp(this.land, 0.5), P.yaw + Math.PI, [0.85, -0.85, 1.25, -1.25, 0.5, -0.5], 9));
+      if (tt < REL) {                                   // wind-up: egg stays in the hands
+        C.handsWorld(this.egg.position); this.egg.position.y -= 0.5;
+        this.egg.rotation.set(0, P.yaw, 0);
+        this.relPos = this.egg.position.clone();
+        this.camT.copy(P.pos).setY(2.2);
+        Game.camFocus(this.camT, camYaw, 8.5);
+      } else if (tt < LAND) {                           // flight: high arc with spin and a sparkle trail
+        if (!this.released) { this.released = true; Sound.tone(520, 0.12, 'triangle', 0.12); }
+        const k = (tt - REL) / (LAND - REL);
+        this.egg.position.lerpVectors(this.relPos, this.land, k);
+        this.egg.position.y = this.relPos.y * (1 - k) + 4.2 * 4 * k * (1 - k);
+        this.egg.rotation.set(k * 9, P.yaw, Math.sin(k * 6) * 0.3);
+        if (Math.random() < dt * 40) FX.burst(this.egg.position.clone().setY(this.egg.position.y + 0.5), [G.accent, 0xffffff, 0xfff17a], 1, 0.6, 0.16, 0.55);
+        this.camT.lerpVectors(P.pos.clone().setY(2), this.egg.position, 0.55);
+        Game.camFocus(this.camT, camYaw, 10.5);
+      } else {                                          // impact, crater, then the egg drills down
+        if (!this.impacted) {
+          this.impacted = true;
+          Sound.play('thud'); Game.shake(0.75);
+          FX.burst(this.land.clone().setY(0.4), [0x8a5a2b, 0x6b4423, 0xa0703a, G.accent], 30, 9, 0.3);
+          FX.dust(this.land, 12, 0xe8dcc4, 2.2);
+          this.makeCrater();
+        }
+        const k = Math.min(1, (tt - LAND) / 0.55);
+        this.crater.scale.setScalar(Math.min(1, (tt - LAND) / 0.15));
+        this.egg.position.set(this.land.x, -1.5 * k * k + Math.sin(k * 30) * 0.04 * (1 - k), this.land.z);
+        this.egg.rotation.set(0, this.egg.rotation.y + dt * (8 + k * 30), Math.sin(tt * 40) * 0.08 * (1 - k));
+        if (Math.random() < dt * 25) FX.dust(this.land, 1, 0xd2b48c, 1.2);
+        this.camT.copy(this.land).setY(0.6);
+        Game.camFocus(this.camT, camYaw, U.lerp(7, 4.2, k));
+        if (tt > LAND + 0.8) this.beginFall();
       }
-      if (this.t > 0.85) this.beginFall();
     } else if (this.phase === 'fall') {
       this.updateFall(dt);
     } else if (this.phase === 'hatch') {
@@ -228,6 +380,7 @@ const Drop = {
       const amp = Math.min(0.5, k * 0.25);
       this.egg.rotation.z = Math.sin(k * (12 + k * 10)) * amp;
       this.egg.position.y = 0.3 + Math.abs(Math.sin(k * 7)) * 0.15 * Math.min(1, k);
+      if (this.popUp && k < 0.45) { const p = k / 0.45; this.egg.position.y = -1.2 + 2.6 * Math.sin(p * Math.PI * 0.5) - (p > 0.7 ? (p - 0.7) * 3.7 : 0); this.egg.rotation.y += dt * 12 * (1 - p); }
       if (Math.floor(k * 3) !== this.lastCrack) { this.lastCrack = Math.floor(k * 3); Sound.play('crack'); FX.burst(this.egg.position.clone().setY(1.2), [0xffffff, GARDENS[this.g].accent], 4, 3, 0.12, 0.6); }
       if (k > 1.9) this.burst();
     } else if (this.phase === 'reveal') {
@@ -255,13 +408,10 @@ const Drop = {
     this.giftTimes = [];
     for (let i = 0; i < this.giftsLeft; i++) this.giftTimes.push(U.rand(0.12, 0.8) * this.fallDur);
     this.giftTimes.sort((a, b) => a - b);
-    this.resizeFall();
     this.egg.visible = false;
+    this.dig = Dig.build(this.g, this.depthTarget, this.source === 'golden');
+    this.lastLayer = 0;
     Sound.play('whoosh');
-  },
-  resizeFall() {
-    const c = this.el.canvas, r = c.getBoundingClientRect();
-    c.width = Math.max(200, r.width * Math.min(2, window.devicePixelRatio || 1)); c.height = Math.max(200, r.height * Math.min(2, window.devicePixelRatio || 1));
   },
   currentLuck() { return (1 + this.depth * 0.6) * this.gifts * Game.luckMultiplier(); },
   spawnGift() {
@@ -291,9 +441,12 @@ const Drop = {
     this.el.layer.textContent = G.layers[li][0];
     this.el.layer.style.background = G.layers[li][1];
     this.el.luck.textContent = '+' + this.currentLuck().toFixed(1) + 'x LUCK +';
-    this.drawFall();
+    if (li !== this.lastLayer) { this.lastLayer = li; this.el.layer.classList.remove('bump'); void this.el.layer.offsetWidth; this.el.layer.classList.add('bump'); Sound.tone(300 + li * 120, 0.15, 'triangle', 0.1); }
+    this.dig.update(dt, this.depth, k);
     if (k >= 1 && this.t > this.fallDur + 0.5) {
       this.el.fall.classList.remove('show');
+      this.dig.dispose(); this.dig = null;
+      this.el.flash.classList.remove('go'); void this.el.flash.offsetWidth; this.el.flash.classList.add('go');
       this.el.gifts.innerHTML = '';
       this.luck = this.currentLuck();
       S.bestDepth = Math.max(S.bestDepth, this.depthTarget);
@@ -302,105 +455,11 @@ const Drop = {
       this.placeEggForHatch();
     }
   },
-  drawFall() {
-    const c = this.el.canvas, x = c.getContext('2d'), W = c.width, H = c.height;
-    const G = GARDENS[this.g];
-    const pxPerM = H / 5, block = Math.max(24, Math.round(W / 14));
-    const eggY = H * 0.42;
-    const topDepth = this.depth - eggY / pxPerM;
-    const Y = d => (d - topDepth) * pxPerM;                       // depth (m) -> canvas y
-    const rnd = k => { const h = Math.sin(k * 12.9898) * 43758.5453; return h - Math.floor(h); };
-    const col = new THREE.Color();
-    const shade = (hex, l) => '#' + col.set(hex).offsetHSL(0, 0, l).getHexString();
-    // sky
-    const sky = x.createLinearGradient(0, 0, 0, Math.max(1, Y(0)));
-    sky.addColorStop(0, '#7cc8ff'); sky.addColorStop(1, '#c9ecff');
-    x.fillStyle = sky; x.fillRect(0, 0, W, Math.max(0, Y(0)) + 2);
-    // soil layers as smooth bands with wavy borders and soft vertical shading
-    const bounds = this.layerBounds.concat([1e9]);
-    const wave = (i, xx) => i === 0 ? Math.sin(xx * 0.035) * 3 : Math.sin(xx * 0.018 + i * 2.1) * 9 + Math.sin(xx * 0.051 + i) * 4;
-    for (let i = 0; i < this.layerBounds.length; i++) {
-      const y0 = Y(bounds[i]), y1 = Math.min(H + 20, Y(bounds[i + 1]));
-      if (y1 < -20 || y0 > H + 20) continue;
-      const base = G.layers[i][1];
-      const gr = x.createLinearGradient(0, Math.max(-20, y0), 0, y1);
-      gr.addColorStop(0, shade(base, 0.06)); gr.addColorStop(1, shade(base, -0.07));
-      x.fillStyle = gr; x.beginPath();
-      x.moveTo(0, y0 + wave(i, 0));
-      for (let xx = 0; xx <= W; xx += 16) x.lineTo(xx, y0 + wave(i, xx));
-      x.lineTo(W, y1 + 40); x.lineTo(0, y1 + 40); x.closePath(); x.fill();
-      // darker rim under each border
-      if (i > 0) { x.strokeStyle = shade(base, -0.12); x.lineWidth = 5; x.beginPath(); for (let xx = 0; xx <= W; xx += 16) x[xx ? 'lineTo' : 'moveTo'](xx, y0 + wave(i, xx) + 2); x.stroke(); }
-    }
-    // grass lip on top of the first layer
-    if (Y(0) > -20) {
-      x.fillStyle = '#5fbf4a'; x.beginPath(); x.moveTo(0, Y(0) - 6);
-      for (let xx = 0; xx <= W; xx += 12) x.lineTo(xx, Y(0) - 8 - Math.abs(Math.sin(xx * 0.3)) * 7);
-      x.lineTo(W, Y(0) + 10); x.lineTo(0, Y(0) + 10); x.closePath(); x.fill();
-    }
-    // pebbles, roots and sparkly gems, placed deterministically so they scroll smoothly
-    const step = 0.25, j0 = Math.floor(topDepth / step) - 1, j1 = Math.ceil((topDepth + H / pxPerM) / step) + 1;
-    for (let j = Math.max(1, j0); j <= j1; j++) {
-      const d = j * step, li = this.layerAt(d), base = G.layers[li][1];
-      for (let k = 0; k < 2; k++) {
-        const r1 = rnd(j * 7 + k), r2 = rnd(j * 13 + k * 3), r3 = rnd(j * 29 + k * 5);
-        const px = r1 * W, py = Y(d + r2 * step), sz = 4 + r3 * 11;
-        if (Math.abs(px - W / 2) < block * 1.3) continue;
-        if (r3 > 0.93 && li >= 2) { // gem
-          x.fillStyle = ['#7ff6ff', '#ff7af6', '#fff17a'][j % 3]; x.beginPath(); x.moveTo(px, py - sz); x.lineTo(px + sz * 0.6, py); x.lineTo(px, py + sz); x.lineTo(px - sz * 0.6, py); x.fill();
-          continue;
-        }
-        if (r3 < 0.12 && li === 0) { // root
-          x.strokeStyle = shade(base, -0.2); x.lineWidth = 3; x.lineCap = 'round'; x.beginPath(); x.moveTo(px, py);
-          x.quadraticCurveTo(px + 18, py + 14, px + 6, py + 34); x.stroke(); continue;
-        }
-        x.fillStyle = shade(base, r2 > 0.5 ? 0.12 : -0.14);
-        x.beginPath(); x.ellipse(px, py, sz, sz * 0.7, r1 * 3, 0, Math.PI * 2); x.fill();
-        x.fillStyle = 'rgba(255,255,255,0.18)'; x.beginPath(); x.ellipse(px - sz * 0.3, py - sz * 0.25, sz * 0.35, sz * 0.22, 0, 0, Math.PI * 2); x.fill();
-      }
-    }
-    // dug tunnel: rounded, darker inside with a soft edge
-    const tTop = Math.max(-20, Y(0)), tw = block * 1.15;
-    if (eggY > tTop) {
-      const tg = x.createLinearGradient(W / 2 - tw, 0, W / 2 + tw, 0);
-      tg.addColorStop(0, 'rgba(0,0,0,0.12)'); tg.addColorStop(0.5, 'rgba(0,0,0,0.42)'); tg.addColorStop(1, 'rgba(0,0,0,0.12)');
-      x.fillStyle = tg; x.beginPath();
-      x.moveTo(W / 2 - tw, tTop); x.lineTo(W / 2 + tw, tTop); x.lineTo(W / 2 + tw, eggY); x.arc(W / 2, eggY, tw, 0, Math.PI); x.closePath(); x.fill();
-    }
-    // egg
-    const wob = Math.sin(this.t * 20) * 0.15;
-    x.save(); x.translate(W / 2, eggY); x.rotate(wob);
-    const ew = block * 1.6, eh = block * 2;
-    const gold = this.source === 'golden';
-    const eggPath = () => { x.beginPath(); x.moveTo(0, -eh / 2); x.bezierCurveTo(ew * 0.62, -eh / 2, ew * 0.56, eh / 2, 0, eh / 2); x.bezierCurveTo(-ew * 0.56, eh / 2, -ew * 0.62, -eh / 2, 0, -eh / 2); x.closePath(); };
-    const eg = x.createRadialGradient(-ew * 0.18, -eh * 0.2, ew * 0.08, 0, 0, eh * 0.62);
-    eg.addColorStop(0, gold ? '#fff3b0' : '#ffffff'); eg.addColorStop(0.6, gold ? '#ffd23f' : '#fff3dc'); eg.addColorStop(1, gold ? '#d99a10' : '#e3d2b4');
-    x.shadowColor = 'rgba(0,0,0,0.35)'; x.shadowBlur = 14; x.shadowOffsetY = 6;
-    eggPath(); x.fillStyle = eg; x.fill();
-    x.shadowColor = 'transparent';
-    x.lineWidth = 3; x.strokeStyle = 'rgba(80,50,20,0.35)'; x.stroke();
-    x.save(); eggPath(); x.clip();
-    const acc = gold ? '#ffffff' : '#' + new THREE.Color(G.accent).getHexString();
-    x.fillStyle = acc;
-    [[-0.22, -0.22, 0.12], [0.2, -0.05, 0.1], [-0.08, 0.3, 0.11], [0.24, -0.34, 0.07], [0.12, 0.33, 0.07]].forEach(([a, b, r]) => { x.beginPath(); x.ellipse(a * ew, b * eh, ew * r, ew * r * 0.85, 0, 0, Math.PI * 2); x.fill(); });
-    x.strokeStyle = acc; x.lineWidth = ew * 0.07; x.lineJoin = 'round'; x.beginPath();
-    for (let i = 0; i <= 10; i++) x[i ? 'lineTo' : 'moveTo'](-ew / 2 + i * ew / 10, eh * 0.1 + (i % 2 ? -1 : 1) * eh * 0.04); x.stroke();
-    x.restore();
-    x.fillStyle = 'rgba(255,255,255,0.7)'; x.beginPath(); x.ellipse(-ew * 0.2, -eh * 0.24, ew * 0.08, eh * 0.12, -0.4, 0, Math.PI * 2); x.fill();
-    x.restore();
-    // speed lines
-    x.strokeStyle = 'rgba(255,255,255,0.45)'; x.lineWidth = 4;
-    for (let i = 0; i < 6; i++) { const lx = W / 2 + (i - 2.5) * block * 0.4, ly = eggY - eh * 0.7 - ((this.t * 900 + i * 97) % (H * 0.4)); x.beginPath(); x.moveTo(lx, ly); x.lineTo(lx, ly - block); x.stroke(); }
-    // side depth gauge
-    const gx = W - block * 0.9; x.fillStyle = 'rgba(0,0,0,0.45)'; x.fillRect(gx - 8, 20, 24, H - 40);
-    const maxD = Math.max(this.depthTarget, 5);
-    this.layerBounds.forEach((b, i) => { const y0 = 20 + (H - 40) * Math.min(1, b / maxD); const y1 = i + 1 < this.layerBounds.length ? 20 + (H - 40) * Math.min(1, this.layerBounds[i + 1] / maxD) : H - 20; x.fillStyle = G.layers[i][1]; x.fillRect(gx - 4, y0, 16, Math.max(0, y1 - y0)); });
-    x.fillStyle = '#fff'; x.fillRect(gx - 14, 20 + (H - 40) * Math.min(1, this.depth / maxD) - 3, 36, 6);
-  },
+
 
   burst() {
     this.phase = 'reveal'; this.t = 0;
-    const id = this.petId = rollPet(this.g, this.luck);
+    const id = this.petId = Admin.roll(this.g, this.luck);
     const pet = PETS[id], R = RARITIES[pet.r];
     Sound.play('hatch', pet.r);
     Game.shake(0.4);
@@ -438,6 +497,9 @@ const Drop = {
     if (this.egg) Game.scene.remove(this.egg);
     if (this.pet) { Game.scene.remove(this.pet); this.pet = null; }
     if (this.rays) { Game.scene.remove(this.rays); this.rays = null; }
+    if (this.crater) { Game.scene.remove(this.crater); this.crater = null; }
+    if (this.dig) { this.dig.dispose(); this.dig = null; }
+    this.land = null; this.el.fall.classList.remove('show');
     this.slammed = false; this.lastCrack = -1;
     this.active = false; this.phase = '';
     Game.setCinematic(false);

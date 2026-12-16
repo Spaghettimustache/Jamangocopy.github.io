@@ -111,6 +111,7 @@ const World = {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false }));
     sp.userData.canvas = c; sp.userData.tex = t; sp.userData.opts = opts;
+    (this.labels || (this.labels = [])).push(sp);
     this.drawSprite(sp, lines);
     sp.scale.set((opts.scale || 6), (opts.scale || 6) * h / w, 1);
     return sp;
@@ -787,5 +788,15 @@ const World = {
     this.sun.position.set(focus.x + 30, 62, focus.z + 24);
     this.sun.target.position.set(focus.x, 0, focus.z);
     this.sky.position.set(focus.x, 0, focus.z); this.cloudRoot.position.set(focus.x, 0, focus.z);
+    // signs fade out when the camera gets right up to them (e.g. while flying)
+    if (this.labels && this.camera) {
+      const cp = this.camera.position, v = this._lv || (this._lv = new THREE.Vector3());
+      for (const sp of this.labels) {
+        if (!sp.parent) continue;
+        sp.getWorldPosition(v);
+        const d = v.distanceTo(cp) / Math.max(1, sp.scale.x * 0.6);
+        sp.material.opacity = U.clamp((d - 0.5) * 1.5, 0, 1);
+      }
+    }
   },
 };
