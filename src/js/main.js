@@ -10,7 +10,7 @@ const Input = {
   joy: null, look: null, pinch: null,
   init(canvas) {
     window.addEventListener('keydown', e => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
       Sound.init();
       const k = e.key.toLowerCase();
       if (!this.keys[k]) this.onPress(k, e);

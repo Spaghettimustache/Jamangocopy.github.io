@@ -269,7 +269,11 @@ const UI = {
       <div class="set"><label>Camera sensitivity</label><input type="range" id="setSens" min="0.3" max="2.5" step="0.1" value="${st.sens}"></div>
       <div class="set"><label>Invert camera Y</label><button class="tog ${st.invertY ? 'on' : ''}" id="setInvert">${st.invertY ? 'ON' : 'OFF'}</button></div>
       <div class="set"><label>Progress</label><button class="btn blue" id="setSave">💾 Save now</button></div>
-      <div class="set"><label>Backup</label><button class="btn" id="setExport">📋 Copy save code</button><button class="btn" id="setImport">📥 Load save code</button></div>
+      <div class="set"><label>Backup (move progress to another device)</label><button class="btn" id="setExport">📋 Show / copy save code</button></div>
+      <div class="set" id="backupBox" style="display:none;flex-direction:column;align-items:stretch">
+        <textarea id="backupText" class="scrollable" rows="4" spellcheck="false" placeholder="Paste a save code here to load it"></textarea>
+        <div class="bar" style="margin:8px 0 0"><button class="btn blue" id="backupCopy">Copy</button><button class="btn green" id="backupLoad">Load this code</button></div>
+      </div>
       <div class="set"><label>Danger zone</label><button class="btn red" id="setReset">Reset all progress</button></div>
       <p class="note">Controls — PC: WASD/arrows move, Space jump, mouse drag to look, wheel to zoom, E interact, Q drop.<br>
       Touch: left joystick moves, drag on the right to look, pinch to zoom, buttons for jump and actions.</p>
@@ -289,19 +293,23 @@ const UI = {
     $('setSave').onclick = () => { Game.save(); Sound.play('coin'); this.toast('💾 Progress saved!'); };
     $('setExport').onclick = () => {
       Game.save();
-      const code = btoa(unescape(encodeURIComponent(JSON.stringify(S))));
-      const done = () => this.toast('📋 Save code copied to clipboard!');
-      if (navigator.clipboard) navigator.clipboard.writeText(code).then(done, () => prompt('Copy your save code:', code));
-      else prompt('Copy your save code:', code);
+      $('backupBox').style.display = 'flex';
+      $('backupText').value = btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+      $('backupText').select();
     };
-    $('setImport').onclick = () => {
-      const code = prompt('Paste your save code:');
-      if (!code) return;
+    $('backupCopy').onclick = () => {
+      const t = $('backupText'); t.select();
+      const ok = () => { Sound.play('coin'); this.toast('📋 Save code copied!'); };
+      if (navigator.clipboard) navigator.clipboard.writeText(t.value).then(ok, () => this.toast('Select the code and copy it manually.'));
+      else this.toast('Select the code and copy it manually.');
+    };
+    $('backupLoad').onclick = () => {
+      const code = $('backupText').value.trim();
       try {
-        const data = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
-        if (typeof data.money !== 'number') throw new Error('bad');
+        const data = JSON.parse(decodeURIComponent(escape(atob(code))));
+        if (typeof data.money !== 'number' || !Array.isArray(data.pets)) throw new Error('bad');
         localStorage.setItem(CONFIG.SAVE_KEY, JSON.stringify(data));
-        location.reload();
+        S = null; location.reload();
       } catch (e) { Sound.play('error'); this.toast('❌ That save code is not valid'); }
     };
     $('setReset').onclick = () => {

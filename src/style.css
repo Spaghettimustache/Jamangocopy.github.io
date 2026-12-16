@@ -191,6 +191,7 @@ body.cine #colL, body.cine #colR, body.cine #bottom, body.cine #hint, body.cine 
 .set label { font-weight: 900; }
 .set input, .set select { font-family: var(--ui); font-size: 16px; font-weight: 800; border-radius: 10px; border: 3px solid #fff; padding: 6px 10px; }
 .set input[type=range] { width: 180px; }
+#backupText { width: 100%; font-family: monospace; font-size: 12px; border-radius: 10px; border: 3px solid #fff; padding: 8px; resize: vertical; user-select: text; -webkit-user-select: text; touch-action: auto; }
 .tog { min-width: 70px; padding: 8px 12px; border-radius: 12px; border: 3px solid #fff; color: #fff; font-weight: 900; background: linear-gradient(#ff7a7a, #d93636); }
 .tog.on { background: linear-gradient(#7dff7a, #2fb14a); }
 
