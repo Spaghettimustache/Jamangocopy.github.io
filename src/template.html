@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#5ec8ff">
+<title>Push-Up Gardens Simulator</title>
+<style>
+/*@@CSS@@*/
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="loading"><div class="loadBox"><h1>🌱 Push-Up Gardens 🌱</h1><div class="spinner"></div>Growing the gardens…</div></div>
+
+<div id="hud">
+  <div id="playerBox">
+    <div class="lvlBadge"><small>LEVEL</small><b id="lvlNum">1</b></div>
+    <div class="xpWrap">
+      <div class="xpBar"><div id="xpFill"></div><div id="xpText">0 / 12 XP</div></div>
+      <div id="powerText"></div>
+    </div>
+  </div>
+  <div id="moneyBox"><div id="moneyText">$0</div><div id="incomeText">+$0/s</div></div>
+  <div id="boosts"></div>
+  <div id="hint"></div>
+  <div id="toasts"></div>
+
+  <div class="col" id="colL">
+    <button class="hudBtn b-purple" id="btnPets">🐾<span>PETS</span><i id="petCount">0/3</i></button>
+    <button class="hudBtn b-orange" id="btnDex">📖<span>DEX</span></button>
+    <button class="hudBtn b-green" id="btnGardens">🗺️<span>GARDENS</span></button>
+  </div>
+  <div class="col" id="colR">
+    <button class="hudBtn b-pink" id="btnShop">🛒<span>SHOP</span></button>
+    <button class="hudBtn b-blue" id="btnUpgrades">💪<span>UPGRADES</span></button>
+    <button class="hudBtn b-gold" id="btnBoard">🏆<span>LEADERS</span></button>
+    <button class="hudBtn b-gray" id="btnSettings">⚙️<span>SETTINGS</span></button>
+  </div>
+
+  <div id="bottom">
+    <button id="actBtn"></button>
+    <button id="dropBtn">🥚 DROP!<small id="dropSub">FREE</small></button>
+  </div>
+
+  <div id="pushHud">
+    <div id="exCard"><div id="exName"></div><div id="exInfo"></div><div id="autoTag">🤖 AUTO PUSH-UPS ON</div></div>
+    <div id="pushRow">
+      <button id="exitBtn">EXIT</button>
+      <button id="pushBtn">PUSH!</button>
+      <div id="repBox"><span id="repCount">0</span>REPS<br><button id="exSwitch">Change style</button></div>
+    </div>
+  </div>
+
+  <button id="jumpBtn">▲<small>JUMP</small></button>
+  <div id="joyHint">MOVE<br>drag here</div>
+</div>
+<div id="joyBase"><div id="joyKnob"></div></div>
+<div id="pops"></div>
+<div id="levelUp"></div>
+
+<div id="meter">
+  <div class="meterBox">
+    <div id="meterInfo"></div>
+    <div class="meterTrack"><div id="meterZone"></div><div id="meterMarker"></div></div>
+    <div id="meterText">TAP TO DROP!</div>
+    <div class="meterBtns"><button id="meterCancel">Cancel</button><button id="meterTap">TAP TO DROP!</button></div>
+  </div>
+</div>
+
+<div id="fall">
+  <canvas id="fallCanvas"></canvas>
+  <div class="fallTop"><div id="fallDepth">0.00 m</div><div id="fallLayer">Garden Soil</div></div>
+  <div id="fallGifts"></div>
+  <div id="fallLuck">+1.0x LUCK +</div>
+  <div class="fallTip">Tap the gifts for 2x luck!</div>
+</div>
+
+<div id="reveal">
+  <div><div id="revRarity" class="revRarity">RARE</div><div id="revOdds"></div></div>
+  <div><div><span id="revName"></span><span id="revNew">NEW!</span></div><div id="revStats"></div><div class="revHint">tap to continue</div></div>
+</div>
+<div id="flash"></div>
+
+<div id="modalWrap">
+  <div id="modal">
+    <div class="mHead"><div id="modalTitle"></div><button id="modalClose">✕</button></div>
+    <div id="modalTabs"></div>
+    <div id="modalBody" class="scrollable"></div>
+  </div>
+</div>
+
+<!--@@SCRIPTS@@-->
+</body>
+</html>

@@ -1,0 +1,358 @@
+/* =========================================================================
+   UI — HUD, toasts, modal menus (Pets, Dex, Gardens, Shop, Upgrades,
+   Leaderboard, Settings). Every button here is wired to a real action.
+   ========================================================================= */
+'use strict';
+
+const $ = id => document.getElementById(id);
+
+const UI = {
+  open: null, tab: null, selectedPet: null,
+
+  init() {
+    const bind = (id, fn) => $(id).addEventListener('click', e => { e.stopPropagation(); Sound.init(); Sound.play('click'); fn(); });
+    bind('btnPets', () => this.show('pets'));
+    bind('btnDex', () => this.show('dex'));
+    bind('btnGardens', () => this.show('gardens'));
+    bind('btnShop', () => this.show('shop'));
+    bind('btnUpgrades', () => this.show('upgrades'));
+    bind('btnBoard', () => this.show('leaderboard'));
+    bind('btnSettings', () => this.show('settings'));
+    bind('modalClose', () => this.close());
+    $('modalWrap').addEventListener('pointerdown', e => { if (e.target === $('modalWrap')) this.close(); });
+    $('dropBtn').addEventListener('click', e => { e.stopPropagation(); Sound.init(); Game.tryDrop(); });
+    $('actBtn').addEventListener('click', e => { e.stopPropagation(); Sound.init(); Game.interact(); });
+    $('exitBtn').addEventListener('click', e => { e.stopPropagation(); Game.exitPushups(); });
+    const push = $('pushBtn');
+    push.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); Sound.init(); Game.pushInput(true); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => push.addEventListener(ev, () => Game.pushInput(false)));
+    $('exSwitch').addEventListener('click', e => { e.stopPropagation(); this.show('upgrades'); });
+    this.hudCache = {};
+  },
+
+  /* ---------- HUD ---------- */
+  updateHud() {
+    const set = (id, v) => { if (this.hudCache[id] !== v) { this.hudCache[id] = v; $(id).textContent = v; } };
+    set('lvlNum', S.level);
+    const need = xpForLevel(S.level);
+    set('xpText', `${U.num(S.xp)} / ${U.num(need)} XP`);
+    $('xpFill').style.width = Math.min(100, S.xp / need * 100) + '%';
+    set('powerText', `💪 Power ${Game.power()}  •  🍀 ${Game.luckMultiplier().toFixed(2)}x`);
+    set('moneyText', U.money(S.money));
+    set('incomeText', '+' + U.money(Game.income() * (S.boosts.money > Date.now() ? 2 : 1)) + '/s');
+    const g = Game.dropGarden();
+    set('dropSub', GARDENS[g].dropCost ? U.money(GARDENS[g].dropCost) : 'FREE');
+    // boost timers
+    let html = '';
+    const now = Date.now();
+    SHOP.boosts.forEach(b => { const left = (S.boosts[b.id] - now) / 1000; if (left > 0) html += `<div class="boost">${b.icon} ${U.time(left)}</div>`; });
+    if (this.hudCache.boosts !== html) { this.hudCache.boosts = html; $('boosts').innerHTML = html; }
+    set('petCount', `${S.equipped.length}/${S.slots}`);
+  },
+
+  toast(msg, color) {
+    if (Game.cinematic) { (this.queued = this.queued || []).push([msg, color]); return; }
+    const t = document.createElement('div');
+    t.className = 'toast'; t.innerHTML = msg; if (color) t.style.borderColor = color;
+    $('toasts').appendChild(t);
+    setTimeout(() => t.classList.add('out'), 2600);
+    setTimeout(() => t.remove(), 3100);
+    while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
+  },
+
+  levelUp(level, reward) {
+    const el = $('levelUp');
+    el.innerHTML = `<div class="luTitle">LEVEL UP!</div><div class="luSub">Level ${level} • +2 Power • +${U.money(reward)}</div>`;
+    el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+  },
+
+  hint(text) {
+    const h = $('hint');
+    if (!text) { h.classList.remove('show'); return; }
+    if (h.dataset.t !== text) { h.dataset.t = text; h.innerHTML = text; }
+    h.classList.add('show');
+  },
+
+  /* ---------- Modal ---------- */
+  show(name, tab) {
+    if (Drop.active) return;
+    this.open = name; this.tab = tab || this.defaultTab(name);
+    $('modalWrap').classList.add('show');
+    this.render();
+  },
+  close() { this.open = null; $('modalWrap').classList.remove('show'); this.selectedPet = null; },
+  defaultTab(name) { return { shop: 'eggs', leaderboard: 'level' }[name] || null; },
+  refresh() { if (this.open) this.render(); },
+
+  render() {
+    const titles = { pets: '🐾 Pets', dex: '📖 Pet Dex', gardens: '🗺️ Gardens', shop: '🛒 Shop', upgrades: '💪 Push-up Upgrades', leaderboard: '🏆 Leaderboards', settings: '⚙️ Settings' };
+    $('modalTitle').textContent = titles[this.open];
+    const tabs = {
+      shop: [['eggs', '🥚 Eggs'], ['boosts', '⚡ Boosts'], ['perks', '⭐ Perks'], ['slots', '🐾 Pet Slots']],
+      leaderboard: [['level', 'Level'], ['money', 'Money'], ['pets', 'Pets'], ['xp', 'XP']],
+    }[this.open];
+    const tabEl = $('modalTabs');
+    tabEl.innerHTML = tabs ? tabs.map(([id, l]) => `<button class="tab ${this.tab === id ? 'on' : ''}" data-tab="${id}">${l}</button>`).join('') : '';
+    tabEl.style.display = tabs ? '' : 'none';
+    tabEl.querySelectorAll('.tab').forEach(b => b.onclick = () => { Sound.play('click'); this.tab = b.dataset.tab; this.render(); });
+    const body = $('modalBody');
+    const scroll = body.scrollTop;
+    body.innerHTML = this['render_' + this.open]();
+    body.scrollTop = scroll;
+    body.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', e => {
+      e.stopPropagation();
+      if (b.disabled) return;
+      Sound.play('click');
+      this.action(b.dataset.act, b.dataset.arg);
+    }));
+    if (this.open === 'settings') this.bindSettings();
+  },
+
+  petCard(pet, extra = '', cls = '') {
+    const p = PETS[pet], R = RARITIES[p.r];
+    return `<div class="pcard r${p.r} ${cls}" style="--rc:${R.color === 'rainbow' ? '#fff' : R.color}">
+      <img src="${PetFactory.thumb(pet)}" alt="">
+      <div class="pname">${U.esc(p.n)}</div>
+      <div class="prar">${R.name}</div>${extra}</div>`;
+  },
+
+  /* ---------- Pets ---------- */
+  render_pets() {
+    const pets = S.pets.slice().sort((a, b) => PETS[b.p].r - PETS[a.p].r || PETS[b.p].income - PETS[a.p].income);
+    const eq = new Set(S.equipped);
+    let sel = '';
+    if (this.selectedPet && S.pets.find(x => x.u === this.selectedPet)) {
+      const inst = S.pets.find(x => x.u === this.selectedPet), p = PETS[inst.p], R = RARITIES[p.r];
+      const on = eq.has(inst.u);
+      sel = `<div class="petDetail" style="--rc:${R.color === 'rainbow' ? '#fff' : R.color}">
+        <img src="${PetFactory.thumb(inst.p)}" alt="">
+        <div class="pdInfo"><div class="pdName">${U.esc(p.n)}</div><div class="pdRar r${p.r}">${R.name} • ${GARDENS[p.g].name}</div>
+        <div class="pdStats">💰 ${U.money(p.income)}/s &nbsp; 🍀 +${Math.round(p.luck * 100)}% luck</div>
+        <div class="pdBtns">
+          <button class="btn ${on ? 'red' : 'green'}" data-act="${on ? 'unequip' : 'equip'}" data-arg="${inst.u}">${on ? 'Unequip' : 'Equip'}</button>
+          <button class="btn orange" data-act="sell" data-arg="${inst.u}" ${on ? 'disabled' : ''}>Sell ${U.money(p.sell)}</button>
+        </div></div></div>`;
+    }
+    const cards = pets.map(inst => {
+      const p = PETS[inst.p];
+      return `<div class="pwrap" data-act="select" data-arg="${inst.u}">${this.petCard(inst.p, `<div class="pstat">${U.money(p.income)}/s</div>${eq.has(inst.u) ? '<div class="eqTag">✔</div>' : ''}`, (eq.has(inst.u) ? 'eq ' : '') + (this.selectedPet === inst.u ? 'sel' : ''))}</div>`;
+    }).join('');
+    return `<div class="bar">
+        <div class="pill">Equipped <b>${S.equipped.length}/${S.slots}</b></div>
+        <div class="pill">Inventory <b>${S.pets.length}/${CONFIG.MAX_INVENTORY}</b></div>
+        <div class="pill">💰 ${U.money(Game.income())}/s • 🍀 ${Game.luckMultiplier().toFixed(2)}x</div>
+      </div>
+      <div class="bar">
+        <button class="btn green" data-act="equipBest">⭐ Equip Best</button>
+        <button class="btn" data-act="unequipAll">Unequip All</button>
+        <button class="btn orange" data-act="sellCommons">Sell Unequipped Commons</button>
+      </div>
+      ${sel}
+      ${pets.length ? `<div class="grid">${cards}</div>` : '<div class="empty">No pets yet! Press <b>DROP!</b> in a garden or buy an egg in the Shop to hatch your first pet.</div>'}`;
+  },
+
+  /* ---------- Dex ---------- */
+  render_dex() {
+    const found = Object.keys(S.discovered).length;
+    let html = `<div class="bar"><div class="pill">Discovered <b>${found}/${PETS.length}</b></div><div class="pill">Hatched <b>${S.hatches}</b></div><div class="pill">Deepest drop <b>${S.bestDepth.toFixed(2)} m</b></div></div>
+      <div class="progress"><div style="width:${found / PETS.length * 100}%"></div></div>`;
+    GARDENS.forEach((G, gi) => {
+      html += `<h3 class="secTitle" style="--gc:${U.hex(G.accent)}">${G.name} ${S.gardens.includes(gi) ? '' : '🔒'}</h3><div class="grid">`;
+      G.pets.forEach(id => {
+        const p = PETS[id], R = RARITIES[p.r], has = S.discovered[id];
+        html += `<div class="pcard r${p.r} ${has ? '' : 'unk'}" style="--rc:${R.color === 'rainbow' ? '#fff' : R.color}">
+          <img src="${PetFactory.thumb(id)}" alt=""><div class="pname">${has ? U.esc(p.n) : '???'}</div>
+          <div class="prar">${R.name}</div><div class="pstat">${U.odds(p.odds)}</div>${has ? `<div class="pstat small">x${has} • ${U.money(p.income)}/s</div>` : ''}</div>`;
+      });
+      html += '</div>';
+    });
+    return html;
+  },
+
+  /* ---------- Gardens ---------- */
+  render_gardens() {
+    return GARDENS.map((G, i) => {
+      const unlocked = S.gardens.includes(i), next = !unlocked && S.gardens.includes(i - 1);
+      const best = PETS[G.pets[G.pets.length - 1]];
+      let btn;
+      if (unlocked) btn = `<button class="btn blue" data-act="teleport" data-arg="${i}">Teleport</button>`;
+      else if (next) btn = `<button class="btn green" data-act="unlock" data-arg="${i}" ${S.money >= G.price ? '' : 'disabled'}>Unlock ${U.money(G.price)}</button>`;
+      else btn = `<button class="btn" disabled>🔒 ${U.money(G.price)}</button>`;
+      const thumbs = G.pets.map(id => `<img class="mini ${S.discovered[id] ? '' : 'unk'}" src="${PetFactory.thumb(id)}" title="${S.discovered[id] ? U.esc(PETS[id].n) : '???'}">`).join('');
+      return `<div class="gcard ${unlocked ? 'unl' : ''}" style="--gc:${U.hex(G.accent)};--gg:${U.hex(G.ground)}">
+        <div class="gSwatch"></div>
+        <div class="gInfo"><div class="gName">${i + 1}. ${G.name}</div>
+        <div class="gStats">💪 ${G.xpMult}x XP station • 🥚 Drop ${G.dropCost ? U.money(G.dropCost) : 'FREE'} • 🌾 ${G.cropName} ${U.money(G.harvest)}</div>
+        <div class="gStats">Pets earn up to ${U.money(best.income)}/s</div>
+        <div class="minis">${thumbs}</div></div>
+        <div class="gBtn">${btn}</div></div>`;
+    }).join('');
+  },
+
+  /* ---------- Shop ---------- */
+  render_shop() {
+    const best = Math.max(...S.gardens);
+    if (this.tab === 'eggs') {
+      return `<p class="note">Eggs hatch instantly with your pet luck. Golden Eggs have <b>3x luck</b>. Drops in gardens are usually luckier because of depth and gifts!</p>` +
+        S.gardens.slice().sort((a, b) => a - b).map(i => {
+          const G = GARDENS[i];
+          return `<div class="row"><div class="rowIcon" style="background:${U.hex(G.accent)}">🥚</div><div class="rowInfo"><b>${G.name} Egg</b><span>Hatches pets from ${G.name}</span></div>
+          <button class="btn green" data-act="egg" data-arg="${i}" ${S.money >= G.eggPrice ? '' : 'disabled'}>${U.money(G.eggPrice)}</button>
+          <button class="btn gold" data-act="golden" data-arg="${i}" ${S.money >= G.eggPrice * 6 ? '' : 'disabled'}>✨ Golden ${U.money(G.eggPrice * 6)}</button></div>`;
+        }).join('');
+    }
+    if (this.tab === 'boosts') {
+      return SHOP.boosts.map(b => {
+        const price = boostPrice(b, best), left = (S.boosts[b.id] - Date.now()) / 1000;
+        return `<div class="row"><div class="rowIcon">${b.icon}</div><div class="rowInfo"><b>${b.name}</b><span>${b.desc}${left > 0 ? ` • active ${U.time(left)}` : ''}</span></div>
+          <button class="btn green" data-act="boost" data-arg="${b.id}" ${S.money >= price ? '' : 'disabled'}>${U.money(price)}</button></div>`;
+      }).join('');
+    }
+    if (this.tab === 'perks') {
+      return SHOP.perks.map(p => {
+        const own = S.perks[p.id];
+        return `<div class="row"><div class="rowIcon">${p.icon}</div><div class="rowInfo"><b>${p.name}</b><span>${p.desc}</span></div>
+          ${own ? '<button class="btn" disabled>Owned ✔</button>' : `<button class="btn green" data-act="perk" data-arg="${p.id}" ${S.money >= p.price ? '' : 'disabled'}>${U.money(p.price)}</button>`}</div>`;
+      }).join('');
+    }
+    // slots
+    const next = SHOP.slots.find(s => s.slots > S.slots);
+    return `<p class="note">You can equip <b>${S.slots}</b> pets. Equipped pets follow you, earn money every second and boost your luck.</p>` +
+      SHOP.slots.map(s => {
+        const own = S.slots >= s.slots, isNext = next && next.slots === s.slots;
+        return `<div class="row"><div class="rowIcon">🐾</div><div class="rowInfo"><b>${s.slots} Pet Slots</b><span>Equip up to ${s.slots} pets</span></div>
+        ${own ? '<button class="btn" disabled>Owned ✔</button>' : `<button class="btn green" data-act="slot" data-arg="${s.slots}" ${isNext && S.money >= s.price ? '' : 'disabled'}>${U.money(s.price)}</button>`}</div>`;
+      }).join('');
+  },
+
+  /* ---------- Upgrades ---------- */
+  render_upgrades() {
+    return `<p class="note">Buy new push-up styles to earn more XP and cash per rep. Stations in later gardens multiply XP. Current: <b>${EXERCISES[S.exercise].n}</b></p>` +
+      EXERCISES.map((ex, i) => {
+        const own = S.exercises.includes(i), cur = S.exercise === i, lvlOk = S.level >= ex.level;
+        let btn;
+        if (cur) btn = '<button class="btn" disabled>Equipped ✔</button>';
+        else if (own) btn = `<button class="btn blue" data-act="useEx" data-arg="${i}">Equip</button>`;
+        else if (!lvlOk) btn = `<button class="btn" disabled>🔒 Level ${ex.level}</button>`;
+        else btn = `<button class="btn green" data-act="buyEx" data-arg="${i}" ${S.money >= ex.price ? '' : 'disabled'}>${U.money(ex.price)}</button>`;
+        return `<div class="row ${cur ? 'cur' : ''}"><div class="rowIcon num">${i + 1}</div>
+          <div class="rowInfo"><b>${ex.n}</b><span>+${U.num(ex.xp)} XP • +${U.money(ex.cash)} per rep • Lv ${ex.level}</span></div>${btn}</div>`;
+      }).join('');
+  },
+
+  /* ---------- Leaderboard ---------- */
+  render_leaderboard() {
+    const cat = this.tab;
+    const me = Game.myScore();
+    Leaderboard.fetch(cat, me).then(rows => {
+      if (this.open !== 'leaderboard' || this.tab !== cat) return;
+      const rank = rows.findIndex(r => r.id === me.id) + 1;
+      const fmt = r => cat === 'money' ? U.money(r.money) : cat === 'xp' ? U.num(r.xp) + ' XP' : cat === 'pets' ? r.pets + ' pets' : 'Lv ' + r.level;
+      const tier = rank === 1 ? '👑 Champion' : rank <= 3 ? '🥇 Elite' : rank <= 8 ? '🥈 Pro' : '🥉 Rookie';
+      const list = rows.slice(0, 15).map((r, i) => `<div class="lrow ${r.id === me.id ? 'me' : ''}"><span class="lrank">${['🥇', '🥈', '🥉'][i] || '#' + (i + 1)}</span><span class="lname">${U.esc(r.name)}</span><span class="lval">${fmt(r)}</span></div>`).join('');
+      const el = $('lbList');
+      if (el) el.innerHTML = `<div class="bar"><div class="pill">Your rank <b>#${rank}</b> of ${rows.length}</div><div class="pill">${tier}</div></div>${list}` +
+        (rank > 15 ? `<div class="lrow me"><span class="lrank">#${rank}</span><span class="lname">${U.esc(me.name)}</span><span class="lval">${fmt(me)}</span></div>` : '');
+    });
+    const labels = { level: 'Highest levels', money: 'Most money earned', pets: 'Most pets discovered', xp: 'Most XP earned' };
+    return `<p class="note">${labels[cat]}. ${CONFIG.LEADERBOARD_API_URL ? 'Online leaderboard.' : 'Local leaderboard with rival players. The game is ready for an online server (see README).'}</p><div id="lbList">Loading…</div>`;
+  },
+
+  /* ---------- Settings ---------- */
+  render_settings() {
+    const st = S.settings;
+    return `<div class="set"><label>Player name</label><input id="setName" maxlength="16" value="${U.esc(S.name)}"></div>
+      <div class="set"><label>Sound effects</label><button class="tog ${st.sound ? 'on' : ''}" id="setSound">${st.sound ? 'ON' : 'OFF'}</button></div>
+      <div class="set"><label>Music</label><button class="tog ${st.music ? 'on' : ''}" id="setMusic">${st.music ? 'ON' : 'OFF'}</button></div>
+      <div class="set"><label>Shadows</label><button class="tog ${st.shadows ? 'on' : ''}" id="setShadows">${st.shadows ? 'ON' : 'OFF'}</button></div>
+      <div class="set"><label>Graphics quality</label><select id="setQuality">${['low', 'medium', 'high'].map(q => `<option ${st.quality === q ? 'selected' : ''}>${q}</option>`).join('')}</select></div>
+      <div class="set"><label>Camera sensitivity</label><input type="range" id="setSens" min="0.3" max="2.5" step="0.1" value="${st.sens}"></div>
+      <div class="set"><label>Invert camera Y</label><button class="tog ${st.invertY ? 'on' : ''}" id="setInvert">${st.invertY ? 'ON' : 'OFF'}</button></div>
+      <div class="set"><label>Progress</label><button class="btn blue" id="setSave">💾 Save now</button></div>
+      <div class="set"><label>Backup</label><button class="btn" id="setExport">📋 Copy save code</button><button class="btn" id="setImport">📥 Load save code</button></div>
+      <div class="set"><label>Danger zone</label><button class="btn red" id="setReset">Reset all progress</button></div>
+      <p class="note">Controls — PC: WASD/arrows move, Space jump, mouse drag to look, wheel to zoom, E interact, Q drop.<br>
+      Touch: left joystick moves, drag on the right to look, pinch to zoom, buttons for jump and actions.</p>
+      <p class="note">Progress saves automatically every few seconds.</p>`;
+  },
+  bindSettings() {
+    const st = S.settings;
+    const tog = (id, key, fn) => $(id).onclick = () => { st[key] = !st[key]; Sound.play('click'); fn && fn(st[key]); Game.save(); this.render(); };
+    $('setName').onchange = e => { S.name = (e.target.value || 'Player').replace(/[<>]/g, '').slice(0, 16); Game.save(); this.toast('Name saved!'); };
+    tog('setSound', 'sound', v => { Sound.enabled = v; });
+    tog('setMusic', 'music', v => Sound.setMusic(v));
+    tog('setShadows', 'shadows', () => World.setQuality(st.quality, st.shadows));
+    tog('setInvert', 'invertY');
+    $('setQuality').onchange = e => { st.quality = e.target.value; World.setQuality(st.quality, st.shadows); Game.resize(); Game.save(); };
+    $('setSens').oninput = e => { st.sens = +e.target.value; };
+    $('setSens').onchange = () => Game.save();
+    $('setSave').onclick = () => { Game.save(); Sound.play('coin'); this.toast('💾 Progress saved!'); };
+    $('setExport').onclick = () => {
+      Game.save();
+      const code = btoa(unescape(encodeURIComponent(JSON.stringify(S))));
+      const done = () => this.toast('📋 Save code copied to clipboard!');
+      if (navigator.clipboard) navigator.clipboard.writeText(code).then(done, () => prompt('Copy your save code:', code));
+      else prompt('Copy your save code:', code);
+    };
+    $('setImport').onclick = () => {
+      const code = prompt('Paste your save code:');
+      if (!code) return;
+      try {
+        const data = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
+        if (typeof data.money !== 'number') throw new Error('bad');
+        localStorage.setItem(CONFIG.SAVE_KEY, JSON.stringify(data));
+        location.reload();
+      } catch (e) { Sound.play('error'); this.toast('❌ That save code is not valid'); }
+    };
+    $('setReset').onclick = () => {
+      const b = $('setReset');
+      if (b.dataset.confirm) { Game.resetAll(); return; }
+      b.dataset.confirm = '1'; b.textContent = 'Tap again to confirm reset';
+      setTimeout(() => { if (b.isConnected) { delete b.dataset.confirm; b.textContent = 'Reset all progress'; } }, 3000);
+    };
+  },
+
+  /* ---------- Actions ---------- */
+  action(act, arg) {
+    switch (act) {
+      case 'select': this.selectedPet = this.selectedPet === arg ? null : arg; break;
+      case 'equip': Game.equip(arg); break;
+      case 'unequip': Game.unequip(arg); break;
+      case 'sell': Game.sellPet(arg); this.selectedPet = null; break;
+      case 'equipBest': Game.equipBest(); break;
+      case 'unequipAll': S.equipped = []; Game.refreshPets(); break;
+      case 'sellCommons': Game.sellCommons(); break;
+      case 'teleport': this.close(); Game.teleport(+arg); return;
+      case 'unlock': Game.unlockGarden(+arg); break;
+      case 'egg': case 'golden': {
+        const G = GARDENS[+arg], price = act === 'golden' ? G.eggPrice * 6 : G.eggPrice;
+        if (!Game.spend(price)) return;
+        this.close(); Game.exitPushups(); Drop.start(+arg, act); return;
+      }
+      case 'boost': {
+        const b = SHOP.boosts.find(x => x.id === arg);
+        if (!Game.spend(boostPrice(b, Math.max(...S.gardens)))) return;
+        S.boosts[arg] = Math.max(Date.now(), S.boosts[arg]) + b.secs * 1000;
+        Sound.play('buy'); this.toast(`${b.icon} ${b.name} activated!`, '#5fe06a'); break;
+      }
+      case 'perk': {
+        const p = SHOP.perks.find(x => x.id === arg);
+        if (S.perks[arg] || !Game.spend(p.price)) return;
+        S.perks[arg] = true; Sound.play('buy'); this.toast(`${p.icon} ${p.name} unlocked!`, '#5fe06a'); break;
+      }
+      case 'slot': {
+        const s = SHOP.slots.find(x => x.slots === +arg);
+        if (S.slots >= s.slots || !Game.spend(s.price)) return;
+        S.slots = s.slots; Sound.play('buy'); this.toast(`🐾 You can now equip ${s.slots} pets!`, '#5fe06a'); Game.equipBest(true); break;
+      }
+      case 'buyEx': {
+        const i = +arg, ex = EXERCISES[i];
+        if (S.level < ex.level || S.exercises.includes(i) || !Game.spend(ex.price)) return;
+        S.exercises.push(i); S.exercise = i; Sound.play('buy'); this.toast(`💪 Learned ${ex.n}!`, '#5fe06a'); Game.updatePushHud(); break;
+      }
+      case 'useEx': S.exercise = +arg; Game.updatePushHud(); break;
+    }
+    Game.save();
+    this.render();
+  },
+};

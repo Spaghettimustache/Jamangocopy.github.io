@@ -1,0 +1,4 @@
+node_modules/
+tools/leaderboard.json
+*.zip
+.DS_Store

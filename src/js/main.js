@@ -1,0 +1,644 @@
+/* =========================================================================
+   MAIN — game state, player movement, camera, interactions, economy, loop.
+   ========================================================================= */
+'use strict';
+
+let S = null; // the save state (see Save.defaults)
+
+const Input = {
+  keys: {}, move: { x: 0, y: 0 }, jump: false, touch: false,
+  joy: null, look: null, pinch: null,
+  init(canvas) {
+    window.addEventListener('keydown', e => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+      Sound.init();
+      const k = e.key.toLowerCase();
+      if (!this.keys[k]) this.onPress(k, e);
+      this.keys[k] = true;
+      if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+    });
+    window.addEventListener('keyup', e => { const k = e.key.toLowerCase(); this.keys[k] = false; if (k === ' ' || k === 'enter') Game.pushInput(false, true); });
+    window.addEventListener('blur', () => { this.keys = {}; Game.pushInput(false, true); });
+
+    const el = canvas;
+    el.addEventListener('pointerdown', e => {
+      Sound.init();
+      if (UI.open) return;
+      el.setPointerCapture && el.setPointerCapture(e.pointerId);
+      if (e.pointerType === 'touch') {
+        this.touch = true; document.body.classList.add('touch');
+        if (Drop.phase === 'meter') { Drop.stopMeter(); return; }
+        if (e.clientX < window.innerWidth * 0.42 && !this.joy && Game.mode === 'walk') {
+          this.joy = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+          const b = $('joyBase'); b.style.left = e.clientX + 'px'; b.style.top = e.clientY + 'px'; b.classList.add('show');
+          $('joyKnob').style.transform = 'translate(-50%,-50%)';
+          return;
+        }
+      } else if (Drop.phase === 'meter') { Drop.stopMeter(); return; }
+      if (this.look && this.look.id !== e.pointerId && e.pointerType === 'touch') {
+        this.pinch = { a: this.look, b: { id: e.pointerId, x: e.clientX, y: e.clientY }, d0: Math.hypot(e.clientX - this.look.x, e.clientY - this.look.y), dist0: Game.cam.dist };
+        return;
+      }
+      this.look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    });
+    el.addEventListener('pointermove', e => {
+      if (this.joy && e.pointerId === this.joy.id) {
+        let dx = e.clientX - this.joy.x, dy = e.clientY - this.joy.y;
+        const r = 55, l = Math.hypot(dx, dy);
+        if (l > r) { dx *= r / l; dy *= r / l; }
+        this.joy.dx = dx / r; this.joy.dy = dy / r;
+        $('joyKnob').style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+        return;
+      }
+      if (this.pinch) {
+        const p = this.pinch;
+        if (e.pointerId === p.a.id) { p.a.x = e.clientX; p.a.y = e.clientY; }
+        if (e.pointerId === p.b.id) { p.b.x = e.clientX; p.b.y = e.clientY; }
+        const d = Math.hypot(p.a.x - p.b.x, p.a.y - p.b.y);
+        Game.cam.dist = U.clamp(p.dist0 * p.d0 / Math.max(20, d), 5, 26);
+        return;
+      }
+      if (this.look && e.pointerId === this.look.id) {
+        const sens = S.settings.sens * 0.006;
+        Game.cam.yaw -= (e.clientX - this.look.x) * sens;
+        Game.cam.pitch = U.clamp(Game.cam.pitch + (e.clientY - this.look.y) * sens * (S.settings.invertY ? -1 : 1), 0.05, 1.35);
+        this.look.x = e.clientX; this.look.y = e.clientY;
+      }
+    });
+    const end = e => {
+      if (this.joy && e.pointerId === this.joy.id) { this.joy = null; $('joyBase').classList.remove('show'); }
+      if (this.pinch && (e.pointerId === this.pinch.a.id || e.pointerId === this.pinch.b.id)) { this.pinch = null; this.look = null; }
+      if (this.look && e.pointerId === this.look.id) this.look = null;
+    };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+    el.addEventListener('wheel', e => { Game.cam.dist = U.clamp(Game.cam.dist + Math.sign(e.deltaY) * 1.2, 5, 26); e.preventDefault(); }, { passive: false });
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    const jb = $('jumpBtn');
+    jb.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.jump = true; });
+    jb.addEventListener('pointerup', () => { this.jump = false; });
+    if ('ontouchstart' in window || navigator.maxTouchPoints > 0) { this.touch = true; document.body.classList.add('touch'); }
+    // stop iOS rubber-banding / double-tap zoom
+    document.addEventListener('touchmove', e => { if (!e.target.closest('.scrollable')) e.preventDefault(); }, { passive: false });
+    document.addEventListener('dblclick', e => e.preventDefault());
+    document.addEventListener('gesturestart', e => e.preventDefault());
+  },
+  onPress(k, e) {
+    if (k === 'escape') { if (UI.open) UI.close(); else if (Game.mode === 'pushup') Game.exitPushups(); return; }
+    if (UI.open) return;
+    if (Drop.phase === 'meter' && (k === ' ' || k === 'enter' || k === 'e' || k === 'q')) { Drop.stopMeter(); return; }
+    if (Drop.phase === 'reveal' && (k === ' ' || k === 'enter' || k === 'e')) { if (Drop.t > 0.6) Drop.finish(); return; }
+    if (Game.mode === 'pushup' && (k === ' ' || k === 'enter')) { Game.pushInput(true, true); return; }
+    if (k === 'e') Game.interact();
+    if (k === 'q') Game.tryDrop();
+    const keysMenu = { p: 'pets', g: 'gardens', b: 'shop', u: 'upgrades', l: 'leaderboard', x: 'dex' };
+    if (keysMenu[k] && !Drop.active) UI.show(keysMenu[k]);
+  },
+  read() {
+    let x = 0, y = 0;
+    const K = this.keys;
+    if (K.w || K.arrowup) y += 1; if (K.s || K.arrowdown) y -= 1;
+    if (K.d || K.arrowright) x += 1; if (K.a || K.arrowleft) x -= 1;
+    if (this.joy) { x += this.joy.dx; y -= this.joy.dy; }
+    const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+    this.move.x = x; this.move.y = y;
+    return this.move;
+  },
+};
+
+const Game = {
+  mode: 'walk', cinematic: false,
+  player: { pos: new THREE.Vector3(0, 0, 12), vy: 0, yaw: 0, grounded: true, speed: 0, vel: new THREE.Vector3() },
+  cam: { yaw: Math.PI, pitch: 0.42, dist: 13, target: new THREE.Vector3(), shake: 0, focus: null },
+  followers: [], pens: {}, penDirty: true,
+  push: { phase: 0, active: false, queued: 0, holding: false, keyHold: false, garden: 0, reps: 0 },
+  saveTimer: 0, boardTimer: 0, incomeAcc: 0, time: 0,
+
+  init() {
+    S = Save.load();
+    Sound.enabled = S.settings.sound; Sound.music = S.settings.music;
+    const canvas = $('game');
+    World.init(canvas);
+    this.scene = World.scene; this.camera = World.camera;
+    World.setQuality(S.settings.quality, S.settings.shadows);
+    this.char = new Character(this.scene);
+    FX.init(this.scene);
+    Drop.init(); UI.init(); Input.init(canvas);
+    S.gardens.forEach(i => World.setUnlocked(i, true));
+    if (S.pos && isFinite(S.pos[0])) { this.player.pos.set(S.pos[0], 0, S.pos[2]); this.player.yaw = S.pos[3] || 0; this.cam.yaw = this.player.yaw + Math.PI; }
+    // tutorial arrow
+    this.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.8, 1.6, 4), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
+    this.arrow.rotation.x = Math.PI; this.scene.add(this.arrow);
+    this.refreshPets();
+    this.offlineEarnings();
+    this.resize();
+    window.addEventListener('resize', () => this.resize());
+    window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 200));
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.save(); });
+    window.addEventListener('pagehide', () => this.save());
+    this.updatePushHud();
+    this.updateBoard();
+    this.last = performance.now();
+    $('loading').classList.add('hide');
+    setTimeout(() => $('loading').remove(), 600);
+    requestAnimationFrame(t => this.loop(t));
+  },
+
+  resize() {
+    const w = window.innerWidth, h = window.innerHeight;
+    World.resize(w, h); this.w = w; this.h = h;
+    if (Drop.phase === 'fall') Drop.resizeFall();
+  },
+
+  /* ---------- economy ---------- */
+  income() { return S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? PETS[p.p].income : 0); }, 0); },
+  luckMultiplier() {
+    const bonus = S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? PETS[p.p].luck : 0); }, 0);
+    return (1 + bonus) * (S.boosts.luck > Date.now() ? 2 : 1);
+  },
+  power() { return powerForLevel(S.level) + Math.floor(S.exercise * 1.5); },
+  addMoney(n, track = true) { S.money += n; if (track) S.totalMoney += n; },
+  spend(n) {
+    if (S.money < n) { Sound.play('error'); UI.toast(`❌ You need ${U.money(n - S.money)} more!`, '#ff6b6b'); return false; }
+    S.money -= n; return true;
+  },
+  addXp(n) {
+    S.xp += n; S.totalXp += n;
+    let leveled = false;
+    while (S.xp >= xpForLevel(S.level)) {
+      S.xp -= xpForLevel(S.level); S.level++; leveled = true;
+      const reward = Math.round(20 * S.level * Math.pow(GARDENS[Math.max(...S.gardens)].mult, 0.7));
+      this.addMoney(reward);
+      UI.levelUp(S.level, reward);
+      const next = EXERCISES.find((e, i) => e.level === S.level && !S.exercises.includes(i));
+      if (next) setTimeout(() => UI.toast(`🔓 New push-up unlocked: <b>${next.n}</b> — check Upgrades!`, '#3d9bff'), 900);
+    }
+    if (leveled) { Sound.play('level'); FX.burst(this.player.pos.clone().setY(2), [0xffd23f, 0x5fe06a, 0x3d9bff, 0xff7af6], 30, 8, 0.2); }
+  },
+  offlineEarnings() {
+    const secs = Math.min(CONFIG.OFFLINE_MAX_HOURS * 3600, (Date.now() - (S.lastSave || Date.now())) / 1000);
+    const earned = Math.floor(this.income() * secs * CONFIG.OFFLINE_EARN_RATE);
+    if (secs > 60 && earned > 0) {
+      this.addMoney(earned);
+      setTimeout(() => UI.toast(`💤 Your pets earned <b>${U.money(earned)}</b> while you were away!`, '#ffd23f'), 1200);
+    }
+  },
+  myScore() { return { id: 'me', name: S.name, level: S.level, money: Math.floor(S.totalMoney), pets: Object.keys(S.discovered).length, xp: Math.floor(S.totalXp) }; },
+  updateBoard() {
+    const me = this.myScore();
+    Leaderboard.submit(me);
+    Leaderboard.fetch('level', me).then(rows => World.drawBoard(rows, me.id));
+  },
+
+  save() {
+    if (!S) return;
+    S.pos = [this.player.pos.x, 0, this.player.pos.z, this.player.yaw];
+    Save.write(S);
+  },
+  resetAll() {
+    Save.wipe(); try { localStorage.removeItem(LocalProvider.key); } catch (e) { /* ignore */ }
+    window.removeEventListener('pagehide', this.save);
+    S = null; location.reload();
+  },
+
+  /* ---------- pets ---------- */
+  awardPet(id) {
+    S.hatches++;
+    const isNew = !S.discovered[id];
+    S.discovered[id] = (S.discovered[id] || 0) + 1;
+    const p = PETS[id], R = RARITIES[p.r];
+    if (S.pets.length >= CONFIG.MAX_INVENTORY) {
+      this.addMoney(p.sell);
+      UI.toast(`🎒 Inventory full — ${p.n} sold for ${U.money(p.sell)}`, '#ff6b6b');
+    } else {
+      const inst = { u: U.uid(), p: id };
+      S.pets.push(inst);
+      if (S.equipped.length < S.slots) { S.equipped.push(inst.u); }
+      else {
+        // auto-swap if clearly better than the weakest equipped pet
+        let worst = null, wv = Infinity;
+        S.equipped.forEach(u => { const q = S.pets.find(x => x.u === u); if (q && PETS[q.p].income < wv) { wv = PETS[q.p].income; worst = u; } });
+        if (worst && p.income > wv) { S.equipped[S.equipped.indexOf(worst)] = inst.u; UI.toast(`⭐ Auto-equipped ${p.n}!`, '#5fe06a'); }
+      }
+    }
+    if (p.r >= 4) UI.toast(`🌟 You hatched a <b style="color:${R.color === 'rainbow' ? '#ff7af6' : R.color}">${R.name}</b> ${p.n}!`, R.color === 'rainbow' ? '#ff7af6' : R.color);
+    if (isNew) setTimeout(() => UI.toast(`📖 New Dex entry: ${p.n} (${Object.keys(S.discovered).length}/${PETS.length})`), 400);
+    this.refreshPets(); this.penDirty = true; this.save();
+  },
+  equip(u) {
+    if (S.equipped.includes(u)) return;
+    if (S.equipped.length >= S.slots) { Sound.play('error'); UI.toast(`All ${S.slots} slots are full. Unequip a pet or buy more slots in the Shop.`, '#ff6b6b'); return; }
+    S.equipped.push(u); this.refreshPets();
+  },
+  unequip(u) { S.equipped = S.equipped.filter(x => x !== u); this.refreshPets(); },
+  equipBest(silent) {
+    const sorted = S.pets.slice().sort((a, b) => PETS[b.p].income - PETS[a.p].income || PETS[b.p].luck - PETS[a.p].luck);
+    S.equipped = sorted.slice(0, S.slots).map(x => x.u);
+    this.refreshPets();
+    if (!silent) UI.toast('⭐ Equipped your best pets!');
+  },
+  sellPet(u) {
+    if (S.equipped.includes(u)) return;
+    const i = S.pets.findIndex(x => x.u === u); if (i < 0) return;
+    const p = PETS[S.pets[i].p];
+    S.pets.splice(i, 1); this.addMoney(p.sell); Sound.play('sell');
+    UI.toast(`Sold ${p.n} for ${U.money(p.sell)}`); this.penDirty = true;
+  },
+  sellCommons() {
+    let n = 0, cash = 0;
+    S.pets = S.pets.filter(x => {
+      if (PETS[x.p].r === 0 && !S.equipped.includes(x.u)) { n++; cash += PETS[x.p].sell; return false; }
+      return true;
+    });
+    if (!n) { UI.toast('No unequipped Common pets to sell.'); return; }
+    this.addMoney(cash); Sound.play('sell'); UI.toast(`Sold ${n} Common pets for ${U.money(cash)}`); this.penDirty = true;
+  },
+  refreshPets() {
+    S.equipped = S.equipped.filter(u => S.pets.find(x => x.u === u)).slice(0, S.slots);
+    // rebuild followers, keeping existing ones with the same uid
+    const keep = {};
+    this.followers.forEach(f => { if (S.equipped.includes(f.u)) keep[f.u] = f; else this.scene.remove(f.g); });
+    this.followers = S.equipped.map((u, i) => {
+      if (keep[u]) return keep[u];
+      const inst = S.pets.find(x => x.u === u);
+      const g = PetFactory.create(inst.p);
+      g.position.copy(this.player.pos).add(new THREE.Vector3(U.rand(-2, 2), 0, U.rand(-2, 2)));
+      this.scene.add(g);
+      return { u, g, id: inst.p, moving: false };
+    });
+    UI.refresh();
+  },
+  updateFollowers(dt, t) {
+    const P = this.player, n = this.followers.length;
+    this.followers.forEach((f, i) => {
+      // arc formation behind the player
+      const a = P.yaw + Math.PI + (i - (n - 1) / 2) * 0.55;
+      const r = 3 + Math.floor(i / 5) * 1.6;
+      let tx = P.pos.x + Math.sin(a) * r, tz = P.pos.z + Math.cos(a) * r;
+      if (this.mode === 'pushup') { const st = World.gardens[this.push.garden].station.pos; const aa = i / n * Math.PI * 2 + t * 0.3; tx = st.x + Math.sin(aa) * 4.6; tz = st.z + Math.cos(aa) * 4.6; }
+      const dx = tx - f.g.position.x, dz = tz - f.g.position.z, d = Math.hypot(dx, dz);
+      f.moving = d > 0.4;
+      if (d > 40) { f.g.position.set(tx, 0, tz); }
+      else if (f.moving) {
+        const sp = Math.min(d * 4, 22) * dt;
+        f.g.position.x += dx / d * sp; f.g.position.z += dz / d * sp;
+        f.g.rotation.y = U.angleLerp(f.g.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 10));
+      } else f.g.rotation.y = U.angleLerp(f.g.rotation.y, P.yaw, Math.min(1, dt * 3));
+      f.g.position.y = this.mode === 'pushup' ? 0.3 : 0;
+      PetFactory.animate(f.g, t, f.moving);
+    });
+  },
+  updatePens(dt, t) {
+    // only the gardens near the player show their pen pets (keeps it fast)
+    World.gardens.forEach((g, gi) => {
+      const near = S.gardens.includes(gi) && Math.hypot(this.player.pos.x - g.pen.pos.x, this.player.pos.z - g.pen.pos.z) < 55;
+      let pen = this.pens[gi];
+      if (!near || this.penDirty) { if (pen) { pen.forEach(p => this.scene.remove(p.g)); delete this.pens[gi]; pen = null; } }
+      if (near && !pen) {
+        const ids = []; const seen = new Set();
+        S.pets.slice().sort((a, b) => PETS[b.p].r - PETS[a.p].r).forEach(x => { if (PETS[x.p].g === gi && !seen.has(x.p) && ids.length < 6) { seen.add(x.p); ids.push(x.p); } });
+        pen = this.pens[gi] = ids.map(id => {
+          const g = PetFactory.create(id); g.position.set(g.position.x, 0.34, 0);
+          const a = Math.random() * 6.28, r = Math.random() * 4;
+          g.position.set(World.gardens[gi].pen.pos.x + Math.sin(a) * r, 0.34, World.gardens[gi].pen.pos.z + Math.cos(a) * r);
+          this.scene.add(g);
+          return { g, tx: g.position.x, tz: g.position.z, wait: Math.random() * 3, moving: false };
+        });
+      }
+      if (pen) pen.forEach(p => {
+        p.wait -= dt;
+        if (p.wait <= 0) { const a = Math.random() * 6.28, r = Math.random() * 4.5; p.tx = g.pen.pos.x + Math.sin(a) * r; p.tz = g.pen.pos.z + Math.cos(a) * r; p.wait = 2 + Math.random() * 4; }
+        const dx = p.tx - p.g.position.x, dz = p.tz - p.g.position.z, d = Math.hypot(dx, dz);
+        p.moving = d > 0.2;
+        if (p.moving) { p.g.position.x += dx / d * 2 * dt; p.g.position.z += dz / d * 2 * dt; p.g.rotation.y = U.angleLerp(p.g.rotation.y, Math.atan2(dx, dz), dt * 6); }
+        PetFactory.animate(p.g, t, p.moving);
+      });
+    });
+    this.penDirty = false;
+  },
+
+  /* ---------- gardens ---------- */
+  gardenAt(x, z) {
+    for (const g of World.gardens) if (Math.hypot(x - g.cx, z - g.cz) < CONFIG.GARDEN_RADIUS + 1) return g.i;
+    return -1;
+  },
+  dropGarden() {
+    const g = this.gardenAt(this.player.pos.x, this.player.pos.z);
+    return g >= 0 && S.gardens.includes(g) ? g : (S.gardens.includes(S.lastGarden) ? S.lastGarden : 0);
+  },
+  unlockGarden(i) {
+    if (S.gardens.includes(i)) return;
+    if (!S.gardens.includes(i - 1)) { UI.toast('Unlock the previous garden first!', '#ff6b6b'); Sound.play('error'); return; }
+    if (!this.spend(GARDENS[i].price)) return;
+    S.gardens.push(i); World.setUnlocked(i, true);
+    Sound.play('unlock');
+    const g = World.gardens[i];
+    FX.burst(new THREE.Vector3(g.cx, 3, g.cz), [GARDENS[i].accent, 0xffffff, 0xffd23f], 60, 14, 0.4, 1.8);
+    UI.toast(`🎉 <b>${GARDENS[i].name}</b> unlocked! New pets, ${GARDENS[i].xpMult}x XP station!`, U.hex(GARDENS[i].accent));
+    this.penDirty = true; this.save();
+  },
+  teleport(i) {
+    if (!S.gardens.includes(i)) return;
+    this.exitPushups();
+    const g = World.gardens[i];
+    const p = World.gl(g, 0, CONFIG.GARDEN_RADIUS - 13);
+    this.player.pos.set(p.x, 0, p.z); this.player.vy = 0;
+    this.player.yaw = Math.atan2(g.cx - p.x, g.cz - p.z);
+    this.cam.yaw = this.player.yaw + Math.PI;
+    S.lastGarden = i;
+    Sound.play('whoosh');
+    FX.burst(this.player.pos.clone().setY(1), [GARDENS[i].accent, 0xffffff], 24, 6, 0.2);
+    this.followers.forEach(f => f.g.position.copy(this.player.pos));
+  },
+
+  /* ---------- crops ---------- */
+  plotGrowth(gi, k) {
+    S.plots[gi] = S.plots[gi] || [0, 0, 0, 0].map(() => Date.now() - GARDENS[gi].growSec * 1000);
+    return U.clamp((Date.now() - S.plots[gi][k]) / (GARDENS[gi].growSec * 1000), 0, 1);
+  },
+  harvest(gi, k, auto) {
+    if (this.plotGrowth(gi, k) < 1) return;
+    S.plots[gi][k] = Date.now();
+    const v = GARDENS[gi].harvest * (S.boosts.money > Date.now() ? 2 : 1);
+    this.addMoney(v);
+    if (!auto) {
+      Sound.play('harvest');
+      const pl = World.gardens[gi].plots[k];
+      FX.burst(pl.pos.clone().setY(1), [GARDENS[gi].crop, 0x5fe06a], 14, 5, 0.2);
+      FX.pop(pl.pos.clone().setY(2), '+' + U.money(v), '#5fe06a', true);
+    }
+  },
+  updateCrops(t) {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), col = new THREE.Color();
+    World.gardens.forEach((g, gi) => {
+      const unlocked = S.gardens.includes(gi);
+      if (unlocked && S.perks.autoharv) for (let k = 0; k < 4; k++) if (this.plotGrowth(gi, k) >= 1) this.harvest(gi, k, true);
+      if (Math.hypot(this.player.pos.x - g.cx, this.player.pos.z - g.cz) > 70) return;
+      g.plots.forEach((pl, k) => {
+        const gr = unlocked ? this.plotGrowth(gi, k) : 0.3;
+        const ripe = gr >= 1;
+        pl.spots.forEach((p, s) => {
+          const idx = k * 6 + s;
+          const size = 0.15 + gr * 0.55 + (ripe ? Math.sin(t * 4 + s) * 0.05 : 0);
+          sc.set(size, size, size);
+          m.compose(new THREE.Vector3(p.x, 0.5 + size * 0.5 + (ripe ? Math.abs(Math.sin(t * 3 + s)) * 0.12 : 0), p.z), q, sc);
+          g.crops.setMatrixAt(idx, m);
+          col.setHex(GARDENS[gi].crop); if (!ripe) col.lerp(new THREE.Color(0x6fbf3a), 1 - gr * 0.6);
+          g.crops.setColorAt(idx, col);
+          sc.set(0.25, 0.3 + gr * 0.5, 0.25);
+          m.compose(new THREE.Vector3(p.x, 0.55 + sc.y * 0.5, p.z), q, sc);
+          g.stems.setMatrixAt(idx, m);
+        });
+        const label = ripe ? `✅ ${GARDENS[gi].cropName} ready!` : `🌱 ${GARDENS[gi].cropName} ${Math.floor(gr * 100)}%`;
+        if (pl.labelText !== label) { pl.labelText = label; World.drawSprite(pl.label, [{ t: label, size: 36, c: ripe ? '#5fe06a' : '#fff' }]); }
+      });
+      g.crops.instanceMatrix.needsUpdate = true; g.stems.instanceMatrix.needsUpdate = true;
+      if (g.crops.instanceColor) g.crops.instanceColor.needsUpdate = true;
+    });
+  },
+
+  /* ---------- interactions ---------- */
+  findInteract() {
+    const P = this.player.pos;
+    let best = null, bd = Infinity;
+    const consider = (pos, r, label, fn, disabled) => { const d = Math.hypot(P.x - pos.x, P.z - pos.z); if (d < r && d < bd) { bd = d; best = { label, fn, disabled }; } };
+    World.gardens.forEach((g, gi) => {
+      const unlocked = S.gardens.includes(gi);
+      if (!unlocked && g.lock) {
+        const canTry = S.gardens.includes(gi - 1);
+        consider(g.lock.gate, 6, canTry ? `🔓 Unlock ${GARDENS[gi].name} ${U.money(GARDENS[gi].price)}` : `🔒 Unlock ${GARDENS[gi - 1].name} first`, () => this.unlockGarden(gi), !canTry);
+        return;
+      }
+      consider(g.station.pos, 3.6, '💪 Do Push-ups', () => this.enterPushups(gi));
+      consider(g.drop.pos, 4, `🥚 Drop Egg ${GARDENS[gi].dropCost ? U.money(GARDENS[gi].dropCost) : '(FREE)'}`, () => this.tryDrop());
+      g.plots.forEach((pl, k) => {
+        const gr = this.plotGrowth(gi, k);
+        consider(pl.pos, 3.2, gr >= 1 ? `🌾 Harvest +${U.money(GARDENS[gi].harvest)}` : `🌱 Growing ${Math.floor(gr * 100)}%`, () => this.harvest(gi, k), gr < 1);
+      });
+      consider(g.pen.pos, 8, '🐾 Open Pets', () => UI.show('pets'));
+    });
+    World.stalls.forEach(s => consider(s.pos, 3.5, { shop: '🛒 Open Shop', upgrades: '💪 Push-up Upgrades', gardens: '🗺️ Garden Map', dex: '📖 Pet Dex', leaderboard: '🏆 Leaderboards' }[s.action], () => UI.show(s.action)));
+    return best;
+  },
+  interact() {
+    if (Drop.active || UI.open || this.mode !== 'walk') return;
+    const it = this.findInteract();
+    if (it && !it.disabled) { Sound.play('click'); it.fn(); }
+    else if (it) Sound.play('error');
+  },
+  tryDrop() {
+    if (Drop.active || UI.open) return;
+    if (this.mode === 'pushup') this.exitPushups();
+    const gi = this.dropGarden();
+    if (!this.spend(GARDENS[gi].dropCost)) return;
+    S.drops++; S.lastGarden = gi;
+    Sound.play('click');
+    Drop.start(gi, 'drop');
+  },
+
+  /* ---------- push-ups ---------- */
+  enterPushups(gi) {
+    const g = World.gardens[gi];
+    this.mode = 'pushup'; this.push.garden = gi; this.push.phase = 0; this.push.active = false; this.push.queued = 0; this.push.reps = 0;
+    S.lastGarden = gi;
+    this.player.pos.copy(g.station.pos); this.player.yaw = g.station.yaw; this.player.vy = 0;
+    this.cam.yaw = g.station.yaw + Math.PI / 2 + 0.5; this.cam.pitch = 0.35; this.cam.dist = 8;
+    document.body.classList.add('pushing');
+    g.station.label.visible = false;
+    this.updatePushHud();
+    Sound.play('click');
+  },
+  exitPushups() {
+    if (this.mode !== 'pushup') return;
+    const g = World.gardens[this.push.garden];
+    this.mode = 'walk';
+    document.body.classList.remove('pushing');
+    g.station.bench.visible = false;
+    g.station.label.visible = true;
+    this.char.resetLimbs();
+    // step off the mat
+    this.player.pos.copy(World.gl(g, -9, 9.5));
+    this.player.yaw = Math.atan2(-g.fx, -g.fz);
+    this.cam.dist = 13; this.cam.pitch = 0.42;
+  },
+  pushInput(down, key) {
+    if (this.mode !== 'pushup') return;
+    if (key) this.push.keyHold = down; else this.push.holding = down;
+    if (down) { this.push.queued = Math.min(2, this.push.queued + 1); $('pushBtn').classList.add('press'); }
+    else $('pushBtn').classList.remove('press');
+  },
+  updatePushHud() {
+    const ex = EXERCISES[S.exercise], G = GARDENS[this.mode === 'pushup' ? this.push.garden : this.dropGarden()];
+    $('exName').textContent = ex.n;
+    $('exInfo').textContent = `+${U.num(Math.round(ex.xp * G.xpMult))} XP  •  +${U.money(ex.cash * G.xpMult)} per rep  •  ${G.xpMult}x station`;
+    $('autoTag').style.display = S.perks.autorep ? '' : 'none';
+  },
+  updatePushups(dt, t) {
+    const ps = this.push, ex = EXERCISES[S.exercise], g = World.gardens[ps.garden];
+    const st = g.station;
+    // bench prop for incline / decline
+    const pose = ex.pose;
+    st.bench.visible = pose === 'incline' || pose === 'decline';
+    if (pose === 'incline') { st.bench.position.set(0, 0.65, 0.95); st.bench.scale.set(1.8, 0.7, 0.7); }
+    if (pose === 'decline') { st.bench.position.set(0, 0.65, -1.05); st.bench.scale.set(1.2, 0.7, 0.6); }
+    const wants = ps.holding || ps.keyHold || S.perks.autorep;
+    if (!ps.active && (ps.queued > 0 || wants)) { ps.active = true; if (ps.queued > 0) ps.queued--; }
+    if (ps.active) {
+      ps.phase += dt * ex.speed;
+      if (ps.phase >= 1) {
+        ps.phase = 0; ps.active = false; ps.reps++; this.char.repIndex++;
+        S.reps++;
+        const G = GARDENS[ps.garden];
+        const xp = Math.round(ex.xp * G.xpMult * (S.boosts.xp > Date.now() ? 2 : 1));
+        const cash = ex.cash * G.xpMult * (S.boosts.money > Date.now() ? 2 : 1);
+        this.addMoney(cash);
+        this.addXp(xp);
+        Sound.play('rep');
+        FX.pop(st.pos.clone().setY(2.6), `+${U.num(xp)} XP`, '#7ff6ff');
+        if (ps.reps % 2 === 0) FX.pop(st.pos.clone().add(new THREE.Vector3(0.8, 2, 0)), '+' + U.money(cash), '#5fe06a');
+        $('repCount').textContent = ps.reps;
+      }
+    }
+    this.char.root.position.set(st.pos.x, 0.3, st.pos.z);
+    this.char.root.rotation.y = st.yaw;
+    const res = this.char.posePushup(pose, ps.phase, t, this.char.repIndex);
+    if (res.events.includes('clap')) Sound.tone(1400, 0.05, 'square', 0.15);
+    if (pose === 'cosmic' && Math.random() < dt * 8) FX.burst(st.pos.clone().setY(1), [0x7ff6ff, 0xff7af6, 0xfff17a], 1, 2, 0.12, 0.8);
+  },
+
+  /* ---------- movement ---------- */
+  setCinematic(on) {
+    this.cinematic = on; document.body.classList.toggle('cine', on);
+    if (!on) { this.cam.focus = null; const q = UI.queued || []; UI.queued = []; q.forEach(([m, c], i) => setTimeout(() => UI.toast(m, c), i * 350)); }
+  },
+  camFocus(target, yaw, dist) { this.cam.focus = { target, yaw, dist }; },
+  shake(a) { this.cam.shake = Math.max(this.cam.shake, a); },
+
+  collide(p) {
+    const R = 0.55;
+    for (const c of World.colliders) {
+      const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), m = c.r + R;
+      if (d < m && d > 1e-4) { p.x = c.x + dx / d * m; p.z = c.z + dz / d * m; }
+    }
+    for (const r of World.rings) {
+      const dx = p.x - r.x, dz = p.z - r.z, d = Math.hypot(dx, dz);
+      if (r.inside) { if (d > r.r - R) { p.x = r.x + dx / d * (r.r - R); p.z = r.z + dz / d * (r.r - R); } continue; }
+      if (Math.abs(d - r.r) < R + 0.2) {
+        if (r.gapAng !== undefined) {
+          let da = Math.atan2(dx, dz) - r.gapAng; while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+          if (Math.abs(da) < r.gapHalf) continue;
+        }
+        const target = d < r.r ? r.r - R - 0.2 : r.r + R + 0.2;
+        p.x = r.x + dx / d * target; p.z = r.z + dz / d * target;
+      }
+    }
+    // locked gardens are blocked by their dome
+    World.gardens.forEach((g, gi) => {
+      if (S.gardens.includes(gi)) return;
+      const dx = p.x - g.cx, dz = p.z - g.cz, d = Math.hypot(dx, dz), m = CONFIG.GARDEN_RADIUS + 1.2;
+      if (d < m) { p.x = g.cx + dx / d * m; p.z = g.cz + dz / d * m; }
+    });
+  },
+
+  updateWalk(dt, t) {
+    const P = this.player, mv = Input.read();
+    const fx = -Math.sin(this.cam.yaw), fz = -Math.cos(this.cam.yaw), rx = Math.cos(this.cam.yaw), rz = -Math.sin(this.cam.yaw);
+    const maxSpeed = 10 * (S.perks.speed ? 1.35 : 1);
+    const wx = (fx * mv.y + rx * mv.x) * maxSpeed, wz = (fz * mv.y + rz * mv.x) * maxSpeed;
+    const acc = P.grounded ? 12 : 4;
+    P.vel.x = U.lerp(P.vel.x, wx, Math.min(1, dt * acc)); P.vel.z = U.lerp(P.vel.z, wz, Math.min(1, dt * acc));
+    P.pos.x += P.vel.x * dt; P.pos.z += P.vel.z * dt;
+    const sp = Math.hypot(P.vel.x, P.vel.z); P.speed = sp;
+    if (Math.hypot(wx, wz) > 0.5) P.yaw = U.angleLerp(P.yaw, Math.atan2(wx, wz), Math.min(1, dt * 12));
+    if ((Input.keys[' '] || Input.jump) && P.grounded) { P.vy = 12 * (S.perks.jump ? 1.25 : 1); P.grounded = false; Sound.play('jump'); Input.jump = false; }
+    P.vy -= 32 * dt; P.pos.y += P.vy * dt;
+    if (P.pos.y <= 0) { if (!P.grounded && P.vy < -8) FX.burst(P.pos.clone().setY(0.2), [0xffffff, 0xdddddd], 6, 3, 0.15, 0.5); P.pos.y = 0; P.vy = 0; P.grounded = true; }
+    this.collide(P.pos);
+    if (P.grounded && sp > 2) { this.stepT = (this.stepT || 0) + dt * sp; if (this.stepT > 3.2) { this.stepT = 0; Sound.play('step'); } }
+    const gi = this.gardenAt(P.pos.x, P.pos.z);
+    if (gi >= 0 && S.gardens.includes(gi)) S.lastGarden = gi;
+    this.char.root.position.copy(P.pos);
+    this.char.root.rotation.y = P.yaw;
+    this.char.poseLocomotion(dt, sp, P.grounded, P.vy, t);
+  },
+
+  updateCamera(dt) {
+    const C = this.cam, cam = this.camera;
+    let target, yaw = C.yaw, dist = C.dist, pitch = C.pitch;
+    if (C.focus) { target = C.focus.target; yaw = C.focus.yaw; dist = C.focus.dist; pitch = 0.28; C.yaw = U.angleLerp(C.yaw, yaw, Math.min(1, dt * 3)); yaw = C.yaw; }
+    else if (this.mode === 'pushup') target = World.gardens[this.push.garden].station.pos.clone().setY(1.2);
+    else target = this.player.pos.clone().add(new THREE.Vector3(0, 2.2, 0));
+    if (Drop.active && Drop.phase === 'meter') { dist = 9; pitch = 0.25; target = this.player.pos.clone().setY(2.4); }
+    C.target.lerp(target, Math.min(1, dt * 10));
+    const desired = new THREE.Vector3(
+      C.target.x + Math.sin(yaw) * Math.cos(pitch) * dist,
+      C.target.y + Math.sin(pitch) * dist,
+      C.target.z + Math.cos(yaw) * Math.cos(pitch) * dist);
+    desired.y = Math.max(0.8, desired.y);
+    cam.position.lerp(desired, Math.min(1, dt * 12));
+    if (C.shake > 0) { cam.position.x += U.rand(-1, 1) * C.shake * 0.5; cam.position.y += U.rand(-1, 1) * C.shake * 0.5; C.shake = Math.max(0, C.shake - dt * 1.5); }
+    cam.lookAt(C.target);
+  },
+
+  /* ---------- tutorial / objective arrow ---------- */
+  objective() {
+    const g0 = World.gardens[0];
+    if (S.reps < 5) return { text: '💪 Walk to the <b>push-up mat</b> and press <b>Do Push-ups</b>, then tap <b>PUSH!</b>', pos: this.mode === 'pushup' ? null : World.gardens[S.lastGarden || 0].station.pos };
+    if (S.hatches < 1) return { text: '🥚 Press <b>DROP!</b> and tap in the gold <b>PERFECT</b> zone to hatch a pet!', pos: null };
+    if (S.gardens.length < 2) {
+      const ready = S.money >= GARDENS[1].price;
+      return { text: ready ? '🔓 You can afford <b>Candy Cane Grove</b>! Unlock it in the Gardens menu or at its gate.' : `🌾 Harvest crops, hatch pets and do push-ups to save <b>${U.money(GARDENS[1].price)}</b> for the next garden`, pos: ready ? World.gardens[1].lock.gate : null };
+    }
+    void g0;
+    return null;
+  },
+
+  /* ---------- main loop ---------- */
+  loop(now) {
+    if (!S) return; // progress was reset, page is reloading
+    requestAnimationFrame(t => this.loop(t));
+    const dt = Math.min(0.05, (now - this.last) / 1000); this.last = now;
+    const t = (this.time += dt);
+
+    if (Drop.active) Drop.update(dt, t);
+    else if (this.mode === 'pushup') this.updatePushups(dt, t);
+    else this.updateWalk(dt, t);
+
+    // passive income from equipped pets
+    const inc = this.income() * (S.boosts.money > Date.now() ? 2 : 1);
+    this.incomeAcc += inc * dt;
+    if (this.incomeAcc >= 1) { const w = Math.floor(this.incomeAcc); this.incomeAcc -= w; this.addMoney(w); }
+
+    this.updateFollowers(dt, t);
+    this.updatePens(dt, t);
+    this.updateCrops(t);
+    World.update(dt, t, this.player.pos);
+    this.updateCamera(dt);
+    FX.update(dt, this.camera, this.w, this.h);
+
+    // interaction prompt
+    const act = $('actBtn');
+    const it = !Drop.active && !UI.open && this.mode === 'walk' ? this.findInteract() : null;
+    if (it) { act.classList.add('show'); act.classList.toggle('disabled', !!it.disabled); if (act.dataset.l !== it.label) { act.dataset.l = it.label; act.innerHTML = it.label + (Input.touch ? '' : ' <kbd>E</kbd>'); } }
+    else act.classList.remove('show');
+
+    // objective
+    const obj = !Drop.active ? this.objective() : null;
+    UI.hint(obj && this.mode === 'walk' ? obj.text : (this.mode === 'pushup' && S.reps < 5 ? '👆 Tap or hold <b>PUSH!</b> (or Space) to do push-ups and earn XP' : null));
+    if (obj && obj.pos && this.mode === 'walk') { this.arrow.visible = true; this.arrow.position.set(obj.pos.x, 5 + Math.sin(t * 4) * 0.5, obj.pos.z); this.arrow.rotation.y = t * 2; }
+    else this.arrow.visible = false;
+
+    UI.updateHud();
+    this.saveTimer += dt; if (this.saveTimer > CONFIG.AUTOSAVE_SECONDS) { this.saveTimer = 0; this.save(); if (UI.open === 'shop' || UI.open === 'gardens' || UI.open === 'upgrades') UI.refresh(); }
+    this.boardTimer += dt; if (this.boardTimer > 15) { this.boardTimer = 0; this.updateBoard(); }
+
+    World.renderer.render(this.scene, this.camera);
+  },
+};
+
+window.addEventListener('load', () => {
+  try { Game.init(); }
+  catch (e) {
+    console.error(e);
+    const l = $('loading'); if (l) l.innerHTML = '<div class="loadBox"><h2>Oops!</h2><p>Your browser could not start 3D graphics (WebGL). Try a different browser or update your device.</p><pre>' + U.esc(e.message) + '</pre></div>';
+  }
+});
