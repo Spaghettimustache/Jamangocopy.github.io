@@ -18,9 +18,9 @@ const UI = {
     bind('btnBoard', () => this.show('leaderboard'));
     bind('btnSettings', () => this.show('settings'));
     bind('btnAdmin', () => this.show('admin'));
-    bind('btnLk', () => { if (Admin.on()) this.show('lk'); });
+    bind('btnLk', () => { if (Admin.lkOn()) this.show('lk'); });
     bind('btnTrade', () => this.show('trade'));
-    bind('btnEmote', () => this.show('emotes'));
+    bind('btnEmote', () => EmotePanel.toggle());
     bind('modalClose', () => this.close());
     $('modalWrap').addEventListener('pointerdown', e => { if (e.target === $('modalWrap')) this.close(); });
     $('dropBtn').addEventListener('click', e => { e.stopPropagation(); Sound.init(); Game.tryDrop(); });
@@ -216,11 +216,8 @@ const UI = {
       }).join('');
     }
     if (this.tab === 'emotes') {
-      return '<p class="note">Emotes play while you stand still. Press <b>H</b> (or the 💃 button) to open them fast. Others see them too!</p>' + EMOTES.map(([clip, n, price], i) => {
-        const own = S.emotes.includes(i);
-        return `<div class="row"><div class="rowIcon">${i ? '🕺' : '👋'}</div><div class="rowInfo"><b>${n}</b><span>${own ? 'Owned' : 'Animation'}</span></div>
-          ${own ? `<button class="btn green" data-act="emote" data-arg="${i}">▶ Play</button>` : `<button class="btn green" data-act="buyEmote" data-arg="${i}" ${S.money >= price ? '' : 'disabled'}>${U.money(price)}</button>`}</div>`;
-      }).join('');
+      return `<p class="note">All ${EMOTES.length} emotes are <b>free</b>! Press <b>G</b> (or 💃 EMOTE) any time to open the emote bar, switch pages with ◀ ▶ or <b>A</b> / <b>D</b>, and press 1-8 to play. Others see them too.</p><div class="grid">` +
+        EMOTES.map(([clip, n, icon], i) => `<div class="pcard" style="--rc:#7fc4ff"><div style="font-size:42px;line-height:64px">${icon}</div><div class="pname">${n}</div><button class="btn green" data-act="emote" data-arg="${i}" style="width:100%;margin-top:4px;padding:4px">▶ Play</button></div>`).join('') + '</div>';
     }
     if (this.tab === 'boosts') {
       return SHOP.boosts.map(b => {
@@ -239,7 +236,6 @@ const UI = {
     return '';
   },
 
-  render_emotes() { const t = this.tab; this.tab = 'emotes'; const h = this.render_shop(); this.tab = t; return h; },
 
   /* ---------- Pet slots (opened from the PET SLOTS sign by the plots) ---------- */
   render_slots() {
@@ -407,10 +403,6 @@ const UI = {
       }
       case 'wear': { const c = CLOTHES[+arg]; if (!c || !S.clothes.includes(+arg)) return; S.outfit[c[2]] = +arg; Game.char.setOutfit(S.outfit); Net.sendInfo(); break; }
       case 'unwear': if (CLOTH_SLOTS.includes(arg)) { S.outfit[arg] = -1; Game.char.setOutfit(S.outfit); Net.sendInfo(); } break;
-      case 'buyEmote': {
-        const e = EMOTES[+arg]; if (!e || S.emotes.includes(+arg) || !Game.spend(e[2])) return;
-        S.emotes.push(+arg); Sound.play('buy'); this.toast(`💃 You unlocked the ${e[1]} emote!`, '#5fe06a'); break;
-      }
       case 'emote': this.close(); Game.emote(+arg); return;
       case 'tReq': Trade.request(+arg); return;
       case 'tAcc': Trade.answer(+arg, true); return;
@@ -420,6 +412,7 @@ const UI = {
       case 'tCancel': Trade.cancel(); return;
       case 'kick': Owner.kick(+arg); return;
       case 'lkShout': Owner.shout(arg); return;
+      case 'lkSize': { const [id, k] = String(arg).split(':'); Owner.size(id === 'me' ? 'me' : +id, +k); return; }
       case 'lkShoutCustom': Owner.shout(($('lkText') || {}).value); return;
     }
     Game.save();

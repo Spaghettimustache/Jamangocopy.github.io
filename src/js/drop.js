@@ -211,7 +211,7 @@ const Drop = {
     document.getElementById('meterTap').addEventListener('pointerdown', tapMeter);
     this.el.meter.addEventListener('pointerdown', e => { if (e.target === this.el.meter) tapMeter(e); });
     document.getElementById('meterCancel').addEventListener('click', e => { e.stopPropagation(); this.cancel(); });
-    this.el.reveal.addEventListener('pointerdown', () => { if (this.phase === 'reveal' && this.t > 0.6) this.finish(); });
+    this.el.reveal.addEventListener('pointerdown', () => { if (this.canFinish()) this.finish(); });
   },
 
   // source: 'drop' (meter + dig), 'egg' or 'golden' (bought in shop)
@@ -392,7 +392,9 @@ const Drop = {
       this.egg.rotation.z = Math.sin(this.t * 30) * 0.12;
       this.updateReel(dt);
     } else if (this.phase === 'reveal') {
-      const k = Math.min(1, this.t / 0.5);
+      const hd = this.hypeDelay || 0;
+      if (hd && !this.revShown && this.t >= hd) { this.revShown = true; this.el.reveal.classList.add('show'); }
+      const k = U.clamp((this.t - hd) / 0.5, 0.002, 1);
       const s = (1 - Math.pow(1 - k, 3)) * 1.7 + Math.sin(this.t * 8) * 0.02 * k;
       this.pet.scale.setScalar(s * (PETS[this.petId].r >= 7 ? 1.3 : PETS[this.petId].r >= 4 ? 1.15 : 1));
       this.pet.rotation.y = this.camYaw + Math.PI * (1 - k) * 2 + Math.sin(t * 1.5) * 0.3;
@@ -521,8 +523,9 @@ const Drop = {
     }
   },
 
+  canFinish() { return this.phase === 'reveal' && this.t > 0.6 + (this.hypeDelay || 0); },
   burst() {
-    this.phase = 'reveal'; this.t = 0;
+    this.phase = 'reveal'; this.t = 0; this.revShown = false;
     const roll = this.rolled || Admin.roll(this.g, this.luck); this.rolled = null;
     const id = this.petId = roll.id, v = this.petV = roll.v;
     Net.sendHatch(id, v);
@@ -549,7 +552,10 @@ const Drop = {
     r.querySelector('#revName').textContent = petName(inst);
     r.querySelector('#revStats').textContent = `${U.money(income)}/s  •  ${luckText(petLuck(inst))} luck` + (this.source === 'drop' ? `  •  ${this.depthTarget.toFixed(2)} m deep` : '');
     r.querySelector('#revNew').style.display = isNew ? '' : 'none';
-    r.classList.add('show');
+    // a good pull gets the big show: sky beam, shockwaves, camera orbit, banner
+    const tier = Hype.tier(id, v);
+    this.hypeDelay = tier ? 0.6 + tier * 0.55 : 0;
+    if (tier) Hype.start(tier, this.hatchPos, id, v, this.camYaw); else r.classList.add('show');
     Game.awardPet(id, v);
   },
 
@@ -567,9 +573,125 @@ const Drop = {
     if (this.dig) { this.dig.dispose(); this.dig = null; }
     this.land = null; this.el.fall.classList.remove('show');
     this.reel = null; this.rolled = null; $('hatchReel').classList.remove('show');
+    this.hypeDelay = 0; Hype.stopLocal();
     this.slammed = false; this.lastCrack = -1;
     this.active = false; this.phase = '';
     Game.setCinematic(false);
     Game.char.resetLimbs();
+  },
+};
+
+
+/* =========================================================================
+   HYPE — the big show for good pulls (yours and other players').
+   tier 1: Mythical / Secret / Gold   tier 2: Godly / Cosmic / Diamond   tier 3: Celestial / Divine
+   ========================================================================= */
+const Hype = {
+  local: null, beams: [],
+  tier(id, v) { const r = PETS[id].r; return r >= 9 ? 3 : (r >= 7 || v === 2) ? 2 : (r >= 5 || v === 1) ? 1 : 0; },
+  color(id) { const c = RARITIES[PETS[id].r].color; return c === 'rainbow' ? '#ff7af6' : c; },
+  // a light pillar from the sky + shockwave rings on the ground
+  makeBeam(pos, color, size = 1) {
+    const g = new THREE.Group(); g.position.copy(pos); g.position.y = 0;
+    const add = (geo, col, op) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, fog: false })); g.add(m); return m; };
+    const outer = add(new THREE.CylinderGeometry(1.5 * size, 2.2 * size, 90, 32, 1, true), color, 0.0);
+    const core = add(new THREE.CylinderGeometry(0.45 * size, 0.7 * size, 90, 20, 1, true), 0xffffff, 0.0);
+    outer.position.y = core.position.y = 45;
+    const rings = [0, 1, 2].map(() => { const r = add(new THREE.RingGeometry(0.9, 1.25, 56), color, 0); r.rotation.x = -Math.PI / 2; r.position.y = 0.15; return r; });
+    const disc = add(new THREE.CircleGeometry(3 * size, 40), color, 0); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.12;
+    Game.scene.add(g);
+    return { g, outer, core, rings, disc, color: new THREE.Color(color), t: 0, size };
+  },
+  dropBeam(b) { Game.scene.remove(b.g); b.g.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } }); },
+  animBeam(b, dt, life) {
+    b.t += dt;
+    const t = b.t, inK = U.clamp(t / 0.35, 0, 1), outK = life ? U.clamp((life - t) / 0.8, 0, 1) : 1, a = inK * outK;
+    // bright when it slams down, then it calms so you can see the pet inside
+    const calm = 1 - 0.72 * U.clamp((t - 0.5) / 0.8, 0, 1);
+    b.outer.material.opacity = 0.3 * a * calm * (0.85 + Math.sin(t * 9) * 0.15); b.core.material.opacity = 0.7 * a * calm;
+    b.outer.scale.set(1 + Math.sin(t * 5) * 0.06, 1, 1 + Math.sin(t * 5) * 0.06); b.outer.rotation.y += dt * 1.5;
+    b.disc.material.opacity = 0.3 * a * (0.5 + calm * 0.5); b.disc.scale.setScalar(0.6 + inK * 0.4 + Math.sin(t * 4) * 0.05);
+    b.rings.forEach((r, i) => { const k = ((t * 0.8 + i / 3) % 1); r.scale.setScalar((1 + k * 10) * b.size); r.material.opacity = (1 - k) * 0.7 * a; });
+    if (b.rainbow) { const c = new THREE.Color().setHSL((t * 0.4) % 1, 1, 0.6); b.outer.material.color.copy(c); b.rings.forEach(r => r.material.color.copy(c)); b.disc.material.color.copy(c); }
+  },
+
+  /* ----- my own pull ----- */
+  start(tier, pos, id, v, camYaw) {
+    this.stopLocal();
+    const col = this.color(id), pet = PETS[id], R = RARITIES[pet.r];
+    const b = this.makeBeam(pos, new THREE.Color(col).getHex(), 0.8 + tier * 0.25); b.rainbow = R.color === 'rainbow' || pet.r >= 10;
+    b.g.visible = false;
+    this.local = { tier, pos: pos.clone(), id, v, b, t: 0, landed: false, camYaw, nextBurst: 0, col };
+    const el = $('pullFX');
+    const words = ['', 'AMAZING PULL!', 'INSANE PULL!!', 'IMPOSSIBLE PULL!!!'];
+    const odds = pet.odds * (v ? 1 / VARIANTS[v].chance : 1);
+    el.className = 't' + tier; el.style.setProperty('--pc', col);
+    el.innerHTML = `<div class="pfRays"></div><div class="pfEdge"></div>
+      <div class="pfBanner">${words[tier]}</div>
+      <div class="pfOdds">${v ? VARIANTS[v].icon + ' ' : ''}${U.odds(odds)}</div>`;
+    void el.offsetWidth; el.classList.add('show');
+    Sound.play('whoosh');
+    // a little drum roll while the beam comes down
+    for (let i = 0; i < 6 + tier * 3; i++) setTimeout(() => Sound.tone(110 + i * 9, 0.06, 'square', 0.08), i * 55);
+  },
+  stopLocal() {
+    if (!this.local) return;
+    this.dropBeam(this.local.b); this.local = null;
+    const el = $('pullFX'); if (el) el.className = '';
+  },
+  updateLocal(dt) {
+    const L = this.local; if (!L) return;
+    if (Drop.phase !== 'reveal') { if (Drop.phase !== 'reel') this.stopLocal(); return; }
+    L.t += dt;
+    const hd = Drop.hypeDelay, land = hd * 0.55;
+    // slow orbit and push-in around the hatch spot
+    const yaw = L.camYaw + Math.sin(L.t * 0.45) * (0.35 + L.tier * 0.15);
+    Game.camFocus(L.pos.clone().add(new THREE.Vector3(0, 2.3 + (L.t < land ? (land - L.t) * 3 : 0), 0)), yaw, U.lerp(12, 8.8, U.clamp(L.t / hd, 0, 1)));
+    if (L.t >= land && !L.landed) {
+      L.landed = true; L.b.g.visible = true;
+      Game.shake(0.35 + L.tier * 0.3);
+      Sound.play('unlock'); if (L.tier >= 2) setTimeout(() => Sound.play('level'), 180); if (L.tier >= 3) setTimeout(() => Sound.play('perfect'), 420);
+      const c = new THREE.Color(L.col).getHex();
+      FX.burst(L.pos.clone().setY(1), [c, 0xffffff, 0xfff17a], 40 + L.tier * 20, 12, 0.3, 1.6);
+      $('flash').classList.remove('go'); void $('flash').offsetWidth; $('flash').classList.add('go');
+    }
+    if (L.landed) {
+      this.animBeam(L.b, dt, 0);
+      L.nextBurst -= dt;
+      if (L.nextBurst <= 0) {
+        L.nextBurst = 0.45 - L.tier * 0.08;
+        const c = new THREE.Color(L.col).getHex(), a = Math.random() * Math.PI * 2, r = 2 + Math.random() * 3;
+        FX.burst(L.pos.clone().add(new THREE.Vector3(Math.cos(a) * r, 3 + Math.random() * 4, Math.sin(a) * r)), [c, 0xffffff, 0xfff17a], 14 + L.tier * 6, 6, 0.2, 1.1);
+      }
+    }
+  },
+
+  /* ----- someone else's pull: a card at the top + a beam over their head ----- */
+  remote(o, id, v) {
+    const tier = this.tier(id, v); if (!tier) return false;
+    const pet = PETS[id], R = RARITIES[pet.r], col = this.color(id), odds = pet.odds * (v ? 1 / VARIANTS[v].chance : 1);
+    const card = document.createElement('div'); card.className = 'hsCard t' + tier; card.style.setProperty('--pc', col);
+    card.innerHTML = `<img src="${PetFactory.thumb(id, v)}" alt=""><div class="hsInfo"><div class="hsWho">🥚 <b>${U.esc(o.name)}</b> just hatched</div>
+      <div class="hsPet">${v ? VARIANTS[v].icon + ' ' : ''}${U.esc(petName({ p: id, v }))}</div>
+      <div class="hsRar">${R.name.toUpperCase()} • ${U.odds(odds)}</div></div>`;
+    const box = $('hatchShow'); box.appendChild(card);
+    while (box.children.length > 3) box.firstChild.remove();
+    setTimeout(() => card.classList.add('out'), 5200 + tier * 800);
+    setTimeout(() => card.remove(), 5800 + tier * 800);
+    Sound.play(tier >= 2 ? 'unlock' : 'perfect');
+    const b = this.makeBeam(o.char.root.position, new THREE.Color(col).getHex(), 0.5 + tier * 0.2);
+    b.rainbow = R.color === 'rainbow' || pet.r >= 10; b.follow = o.char.root; b.life = 3 + tier * 1.5;
+    this.beams.push(b);
+    FX.burst(o.char.root.position.clone().setY(2.5), [new THREE.Color(col).getHex(), 0xffffff], 30 + tier * 10, 9, 0.28, 1.4);
+    return true;
+  },
+  update(dt) {
+    this.updateLocal(dt);
+    for (let i = this.beams.length - 1; i >= 0; i--) {
+      const b = this.beams[i];
+      if (b.follow) b.g.position.set(b.follow.position.x, b.follow.position.y, b.follow.position.z);
+      this.animBeam(b, dt, b.life);
+      if (b.t >= b.life) { this.dropBeam(b); this.beams.splice(i, 1); }
+    }
   },
 };

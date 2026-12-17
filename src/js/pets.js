@@ -539,6 +539,7 @@ const PetFactory = {
     if (u.sparkles) { u.sparkles.rotation.y = t * 1.5; u.sparkles.children.forEach((s, i) => { if (s !== u.glow) s.material.rotation = t * 2 + i; }); }
     if (u.glow) u.glow.material.opacity = 0.28 + Math.sin(t * 3) * 0.1;
     if (u.v) { if (u.v === 2) u.mat.emissive.setHSL(0.53 + Math.sin(t * 2) * 0.04, 0.8, 0.1 + Math.sin(t * 4) * 0.04); }
+    else if (p.r === 10) { const k = 0.5 + Math.sin(t * 2.2) * 0.5; u.mat.emissive.setRGB(0.12 + k * 0.1, 0.08 + k * 0.07, 0.0); if (u.glow) u.glow.material.color.setHSL(0.11, 1, 0.5 + k * 0.12); }
     else if (p.r === 9) { u.mat.emissive.setHSL(0.5 + Math.sin(t * 1.5) * 0.08, 1, 0.16 + Math.sin(t * 3) * 0.06); if (u.glow) u.glow.material.color.setHSL(0.5 + Math.sin(t) * 0.1, 1, 0.75); }
     else if (p.r === 8) { u.mat.emissive.setHSL(0.72 + Math.sin(t * 0.8) * 0.12, 1, 0.14); if (u.glow) u.glow.material.color.setHSL(0.72 + Math.sin(t * 0.8) * 0.12, 1, 0.6); }
     else if (p.r === 7) u.mat.emissive.setRGB(0.3 + Math.sin(t * 4) * 0.12, 0.06, 0.02);

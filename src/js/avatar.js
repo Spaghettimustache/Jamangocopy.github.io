@@ -34,7 +34,14 @@ const CLOTHES = [
 const CLOTH_SLOTS = ['shirt', 'pants', 'shoes', 'hair', 'head', 'face', 'neck', 'back'];
 const DEFAULT_OUTFIT = { shirt: 0, pants: 5, shoes: 9, hair: 11, head: -1, face: -1, neck: -1, back: -1 };
 // emotes = clips in the avatar file
-const EMOTES = [['Wave', 'Wave', 0], ['Dance', 'Dance', 75000]];
+// emotes: [clip name, label, icon]. All free. Wave and Dance come with the avatar file,
+// the rest are keyframed here (see Avatar.buildEmotes).
+const EMOTES = [['Wave', 'Wave', '👋'], ['Dance', 'Dance', '🕺'], ['Cheer', 'Cheer', '🙌'], ['Clap', 'Clap', '👏'],
+  ['Flex', 'Flex', '💪'], ['Salute', 'Salute', '🫡'], ['Point', 'Point', '👉'], ['Bow', 'Bow', '🙇'],
+  ['Shrug', 'Shrug', '🤷'], ['Jacks', 'Jumping Jacks', '🤸'], ['Spin', 'Spin', '🌀'], ['Dab', 'Dab', '😎'],
+  ['Floss', 'Floss', '🦷'], ['Robot', 'Robot', '🤖'], ['Sit', 'Sit', '🪑'], ['Laugh', 'Laugh', '😂'],
+  ['Facepalm', 'Facepalm', '🤦'], ['Think', 'Think', '🤔'], ['Guitar', 'Air Guitar', '🎸'], ['Kick', 'Karate Kick', '🥋'],
+  ['Victory', 'Victory', '🏆'], ['Chicken', 'Chicken Dance', '🐔'], ['Disco', 'Disco', '🪩'], ['Yawn', 'Sleepy', '😴']];
 
 const Avatar = {
   ready: false, failed: false, gltf: null, waiting: [],
@@ -55,6 +62,7 @@ const Avatar = {
           }
         });
         this.clips = {}; g.animations.forEach(a => this.clips[a.name] = a);
+        this.buildEmotes();
         this.ready = true; const w = this.waiting; this.waiting = []; w.forEach(f => f());
       }, e => { this.failed = true; console.warn('avatar failed to load', e); });
     } catch (e) { this.failed = true; console.warn(e); }
@@ -236,4 +244,71 @@ Avatar.thumb = function (i) {
   const url = this.thumbs[i] = R.domElement.toDataURL();
   scene.remove(av.scene);
   return url;
+};
+
+
+/* ---------- keyframed emotes ----------
+   Angles in degrees on the avatar's bones (rest pose: arms hang down, +x = the avatar's left).
+   Arm: x -90 = forward, x -180 = straight up, z +90 (left) / -90 (right) = out to the side.
+   Forearm x -90 bends the elbow forward. Leg x -90 = leg forward, lower leg x +90 bends the knee.
+   UpperTorso x +30 bows forward. 'y' = hip height offset (avatar units).                     */
+Avatar.buildEmotes = function () {
+  const D = Math.PI / 180, Q = new THREE.Quaternion(), E = new THREE.Euler();
+  const L = 'Left', R = 'Right';
+  // mirror a left-side pose onto the right side
+  const mir = ([x, y, z]) => [x, -y, -z];
+  const defs = {
+    Cheer: { t: 1, k: { LeftUpperArm: [[-170, 0, 25], [-180, 0, 10], [-170, 0, 25]], RightUpperArm: [[-170, 0, -25], [-180, 0, -10], [-170, 0, -25]],
+      LeftLowerArm: [[-10, 0, 0], [-40, 0, 0], [-10, 0, 0]], RightLowerArm: [[-10, 0, 0], [-40, 0, 0], [-10, 0, 0]], Head: [[-15, 0, 0], [-20, 0, 0], [-15, 0, 0]] }, y: [0, 0.12, 0] },
+    Clap: { t: 0.5, k: { LeftUpperArm: [[-70, 0, 30], [-75, 0, 8], [-70, 0, 30]], RightUpperArm: [[-70, 0, -30], [-75, 0, -8], [-70, 0, -30]],
+      LeftLowerArm: [[-40, 0, 0], [-30, 0, 0], [-40, 0, 0]], RightLowerArm: [[-40, 0, 0], [-30, 0, 0], [-40, 0, 0]] } },
+    Flex: { t: 1.4, k: { LeftUpperArm: [[0, 0, 90], [0, 0, 95], [0, 0, 90]], RightUpperArm: [[0, 0, -90], [0, 0, -95], [0, 0, -90]],
+      LeftLowerArm: [[0, 0, 100], [0, 0, 125], [0, 0, 100]], RightLowerArm: [[0, 0, -100], [0, 0, -125], [0, 0, -100]], UpperTorso: [[0, 0, 0], [-6, 0, 0], [0, 0, 0]], Head: [[-10, 20, 0], [-10, -20, 0], [-10, 20, 0]] } },
+    Salute: { t: 2, k: { RightUpperArm: [[-90, 0, -60], [-92, 0, -62], [-90, 0, -60]], RightLowerArm: [[-130, 0, 0], [-132, 0, 0], [-130, 0, 0]], Head: [[-5, 0, 0], [-5, 0, 0], [-5, 0, 0]] }, once: 0 },
+    Point: { t: 1.6, k: { RightUpperArm: [[-90, 0, -10], [-95, 25, -10], [-90, 0, -10]], RightLowerArm: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], Head: [[0, 0, 0], [0, -15, 0], [0, 0, 0]] } },
+    Bow: { t: 2.4, k: { UpperTorso: [[0, 0, 0], [55, 0, 0], [55, 0, 0], [0, 0, 0]], Head: [[0, 0, 0], [20, 0, 0], [20, 0, 0], [0, 0, 0]],
+      RightUpperArm: [[0, 0, 0], [-40, 0, -10], [-40, 0, -10], [0, 0, 0]], RightLowerArm: [[0, 0, 0], [-90, 0, 0], [-90, 0, 0], [0, 0, 0]] } },
+    Shrug: { t: 1.6, k: { LeftUpperArm: [[0, 0, 10], [-20, 0, 35], [0, 0, 10]], RightUpperArm: [[0, 0, -10], [-20, 0, -35], [0, 0, -10]],
+      LeftLowerArm: [[-20, 0, 0], [-90, -30, 0], [-20, 0, 0]], RightLowerArm: [[-20, 0, 0], [-90, 30, 0], [-20, 0, 0]], Head: [[0, 0, 0], [0, 0, 18], [0, 0, 0]] } },
+    Jacks: { t: 0.9, k: { LeftUpperArm: [[0, 0, 10], [0, 0, 170], [0, 0, 10]], RightUpperArm: [[0, 0, -10], [0, 0, -170], [0, 0, -10]],
+      LeftUpperLeg: [[0, 0, 0], [0, 0, 22], [0, 0, 0]], RightUpperLeg: [[0, 0, 0], [0, 0, -22], [0, 0, 0]] }, y: [0, 0.15, 0] },
+    Spin: { t: 1.2, k: { LowerTorso: [[0, 0, 0], [0, 120, 0], [0, 240, 0], [0, 360, 0]], LeftUpperArm: [[0, 0, 80], [0, 0, 85], [0, 0, 85], [0, 0, 80]], RightUpperArm: [[0, 0, -80], [0, 0, -85], [0, 0, -85], [0, 0, -80]] } },
+    Dab: { t: 1.4, k: { RightUpperArm: [[-130, 0, -60], [-135, 0, -62], [-130, 0, -60]], RightLowerArm: [[0, 0, 0], [0, 0, 0], [0, 0, 0]],
+      LeftUpperArm: [[-80, 0, -30], [-82, 0, -32], [-80, 0, -30]], LeftLowerArm: [[-110, 0, 0], [-115, 0, 0], [-110, 0, 0]], Head: [[30, -10, -25], [32, -10, -28], [30, -10, -25]] } },
+    Floss: { t: 0.7, k: { LeftUpperArm: [[-20, 0, -15], [20, 0, 20], [-20, 0, -15]], RightUpperArm: [[20, 0, -20], [-20, 0, 15], [20, 0, -20]], LowerTorso: [[0, 0, 10], [0, 0, -10], [0, 0, 10]] } },
+    Robot: { t: 1.6, k: { LeftUpperArm: [[-90, 0, 0], [-90, 0, 0], [0, 0, 0], [0, 0, 0], [-90, 0, 0]], LeftLowerArm: [[0, 0, 0], [-90, 0, 0], [-90, 0, 0], [0, 0, 0], [0, 0, 0]],
+      RightUpperArm: [[0, 0, 0], [0, 0, 0], [-90, 0, 0], [-90, 0, 0], [0, 0, 0]], RightLowerArm: [[-90, 0, 0], [0, 0, 0], [0, 0, 0], [-90, 0, 0], [-90, 0, 0]], Head: [[0, 30, 0], [0, 30, 0], [0, -30, 0], [0, -30, 0], [0, 30, 0]] }, step: true },
+    Sit: { t: 3, k: { LeftUpperLeg: [[-90, 0, 5], [-90, 0, 5]], RightUpperLeg: [[-90, 0, -5], [-90, 0, -5]], LeftLowerLeg: [[90, 0, 0], [90, 0, 0]], RightLowerLeg: [[90, 0, 0], [90, 0, 0]],
+      LeftUpperArm: [[-45, 0, 5], [-45, 0, 5]], RightUpperArm: [[-45, 0, -5], [-45, 0, -5]], Head: [[0, 0, 0], [-5, 15, 0]] }, y: [-0.4, -0.4] },
+    Laugh: { t: 0.5, k: { UpperTorso: [[-10, 0, 0], [-20, 0, 0], [-10, 0, 0]], Head: [[-20, 0, 0], [-30, 0, 0], [-20, 0, 0]],
+      LeftUpperArm: [[-30, 0, 15], [-30, 0, 15], [-30, 0, 15]], RightUpperArm: [[-30, 0, -15], [-30, 0, -15], [-30, 0, -15]], LeftLowerArm: [[-80, 0, -40], [-80, 0, -40], [-80, 0, -40]], RightLowerArm: [[-80, 0, 40], [-80, 0, 40], [-80, 0, 40]] } },
+    Facepalm: { t: 2, k: { RightUpperArm: [[-60, 0, -15], [-62, 0, -15], [-60, 0, -15]], RightLowerArm: [[-120, 0, 30], [-125, 0, 30], [-120, 0, 30]], Head: [[25, 0, 0], [25, 10, 0], [25, -10, 0]], UpperTorso: [[10, 0, 0], [10, 0, 0], [10, 0, 0]] } },
+    Think: { t: 2.4, k: { RightUpperArm: [[-30, 0, -10], [-30, 0, -10], [-30, 0, -10]], RightLowerArm: [[-140, 0, 20], [-140, 0, 20], [-140, 0, 20]], LeftUpperArm: [[-30, 0, 10], [-30, 0, 10], [-30, 0, 10]], LeftLowerArm: [[-90, 0, -50], [-90, 0, -50], [-90, 0, -50]], Head: [[-10, 0, 12], [-15, 0, 18], [-10, 0, 12]] } },
+    Guitar: { t: 0.45, k: { LeftUpperArm: [[-55, 0, 45], [-55, 0, 45], [-55, 0, 45]], LeftLowerArm: [[-30, 0, 0], [-30, 0, 0], [-30, 0, 0]], RightUpperArm: [[-40, 0, -10], [-25, 0, -15], [-40, 0, -10]], RightLowerArm: [[-90, 0, 40], [-60, 0, 40], [-90, 0, 40]],
+      Head: [[20, 0, 0], [-10, 0, 0], [20, 0, 0]], LeftUpperLeg: [[-10, 0, 8], [-10, 0, 8], [-10, 0, 8]] } },
+    Kick: { t: 1.2, k: { RightUpperLeg: [[0, 0, 0], [-40, 0, 0], [-95, 0, 0], [0, 0, 0]], RightLowerLeg: [[0, 0, 0], [80, 0, 0], [0, 0, 0], [0, 0, 0]], LeftUpperArm: [[-60, 0, 20], [-60, 0, 20], [-60, 0, 20], [-60, 0, 20]], LeftLowerArm: [[-100, 0, 0], [-100, 0, 0], [-100, 0, 0], [-100, 0, 0]],
+      RightUpperArm: [[-60, 0, -20], [-40, 0, -50], [-40, 0, -50], [-60, 0, -20]], RightLowerArm: [[-100, 0, 0], [-60, 0, 0], [-60, 0, 0], [-100, 0, 0]], UpperTorso: [[0, 0, 0], [-10, 0, 0], [-15, 0, 0], [0, 0, 0]] } },
+    Victory: { t: 0.6, k: { LeftUpperArm: [[-150, 0, 30], [-175, 0, 20], [-150, 0, 30]], RightUpperArm: [[-150, 0, -30], [-175, 0, -20], [-150, 0, -30]], LeftLowerArm: [[-40, 0, 0], [-5, 0, 0], [-40, 0, 0]], RightLowerArm: [[-40, 0, 0], [-5, 0, 0], [-40, 0, 0]], Head: [[-20, 0, 0], [-25, 0, 0], [-20, 0, 0]] }, y: [0, 0.06, 0] },
+    Chicken: { t: 0.5, k: { LeftUpperArm: [[0, 0, 20], [0, 0, 55], [0, 0, 20]], RightUpperArm: [[0, 0, -20], [0, 0, -55], [0, 0, -20]], LeftLowerArm: [[0, 0, -130], [0, 0, -130], [0, 0, -130]], RightLowerArm: [[0, 0, 130], [0, 0, 130], [0, 0, 130]],
+      Head: [[10, 0, 0], [-15, 0, 0], [10, 0, 0]], LeftUpperLeg: [[-20, 0, 0], [0, 0, 0], [-20, 0, 0]], LeftLowerLeg: [[40, 0, 0], [0, 0, 0], [40, 0, 0]] }, y: [-0.05, 0, -0.05] },
+    Disco: { t: 1, k: { RightUpperArm: [[-160, 0, -40], [-20, 0, 40], [-160, 0, -40]], LeftUpperArm: [[0, 0, 20], [0, 0, 20], [0, 0, 20]], LeftLowerArm: [[-60, 0, 0], [-60, 0, 0], [-60, 0, 0]],
+      LowerTorso: [[0, 0, 8], [0, 0, -8], [0, 0, 8]], Head: [[0, 0, -10], [0, 0, 10], [0, 0, -10]] } },
+    Yawn: { t: 3, k: { LeftUpperArm: [[0, 0, 0], [-170, 0, 20], [-170, 0, 20], [0, 0, 0]], RightUpperArm: [[0, 0, 0], [-170, 0, -20], [-170, 0, -20], [0, 0, 0]], LeftLowerArm: [[0, 0, 0], [-40, 0, 0], [-40, 0, 0], [0, 0, 0]], RightLowerArm: [[0, 0, 0], [-40, 0, 0], [-40, 0, 0], [0, 0, 0]],
+      Head: [[0, 0, 0], [-30, 0, 0], [-30, 0, 0], [15, 0, 8]], UpperTorso: [[0, 0, 0], [-12, 0, 0], [-12, 0, 0], [5, 0, 0]] } },
+  };
+  void L; void R; void mir;
+  for (const [name, d] of Object.entries(defs)) {
+    const tracks = [];
+    for (const [bone, keys] of Object.entries(d.k)) {
+      const n = keys.length, times = keys.map((_, i) => i / (n - 1) * d.t), vals = [];
+      keys.forEach(([x, y, z]) => { Q.setFromEuler(E.set(x * D, y * D, z * D, 'YXZ')); vals.push(Q.x, Q.y, Q.z, Q.w); });
+      tracks.push(new THREE.QuaternionKeyframeTrack(bone + '.quaternion', times, vals, d.step ? THREE.InterpolateDiscrete : THREE.InterpolateLinear));
+    }
+    if (d.y) {
+      const n = d.y.length, times = d.y.map((_, i) => i / (n - 1) * d.t), vals = [];
+      d.y.forEach(y => vals.push(0, 0.770 + y, 0));
+      tracks.push(new THREE.VectorKeyframeTrack('LowerTorso.position', times, vals));
+    }
+    this.clips[name] = new THREE.AnimationClip(name, d.t, tracks);
+  }
 };

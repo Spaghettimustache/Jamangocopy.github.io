@@ -157,19 +157,27 @@ const Trade = {
 /* ---------------- owner tools: kick + LK shout ---------------- */
 const Owner = {
   kick(id) {
-    if (!Admin.on()) return;
+    if (!Admin.lkOn()) return;
     if (!Net.online) { UI.toast('You need to be online to kick players.'); return; }
     Net.sendInfo(); Net.send({ t: 'kick', to: id });
   },
+  // make a player small or big (yourself, or anyone on your server)
+  size(id, k) {
+    if (!Admin.lkOn()) return;
+    if (id === 'me' || id === Net.id) { Game.setSize(k); return; }
+    if (!Net.online || !Net.others.has(id)) { UI.toast('That player left the server.'); return; }
+    Net.sendInfo(); Net.send({ t: 'gift', to: id, g: { k: 'size', n: k } });
+    const o = Net.others.get(id); UI.toast(`📏 Made <b>${U.esc(o.name)}</b> ${(SIZES.find(x => x[1] === k) || ['?'])[0]}`, '#b38bff');
+  },
   shout(text) {
-    if (!Admin.on()) return;
+    if (!Admin.lkOn()) return;
     text = String(text || 'LK').replace(/[<>]/g, '').trim().slice(0, 40) || 'LK';
     if (Net.online) { Net.sendInfo(); Net.send({ t: 'shout', m: text }); }
     else this.showShout(S.name, text);
   },
   showShout(from, text) {
     const el = $('shout');
-    el.innerHTML = `<div class="shoutText">${U.esc(text)}</div><div class="shoutFrom">👑 ${U.esc(from)}</div>`;
+    el.innerHTML = `<div class="shoutText">${U.esc(text)}</div><div class="shoutFrom">⚡ ${U.esc(from)}</div>`;
     el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
     Sound.play('unlock');
     FX.confetti && FX.confetti(Game.player.pos.clone().setY(3), 40);
@@ -185,11 +193,52 @@ const Owner = {
   },
   render() {
     const others = [...Net.others.values()];
-    return `<p class="note">Only you can see this menu (owner link). <b>Shout</b> puts a giant message on every player's screen on every server.</p>
+    const sizes = id => `<div class="admOpts">${SIZES.map(([n, k]) => `<button class="btn ${k === 1 ? 'green' : k < 1 ? 'blue' : 'orange'}" data-act="lkSize" data-arg="${id}:${k}">${n}</button>`).join('')}</div>`;
+    const who = (icon, name, sub, id, kickable) => `<div class="row lkRow"><div class="rowIcon">${icon}</div><div class="rowInfo"><b>${name}</b><span>${sub}</span></div>
+      <button class="btn red" data-act="kick" data-arg="${id === 'me' ? Net.id : id}" ${kickable ? '' : 'disabled'}>👢 Kick</button>${sizes(id)}</div>`;
+    return `<p class="note">${Admin.on() ? 'Owner link: you have this menu and the 👑 Admin panel.' : 'LK link: only you can see this menu.'} <b>Shout</b> puts a giant message on every player's screen on every server. Press <b>Q</b> to hide the button.</p>
       <div class="row"><div class="rowIcon">📣</div><div class="rowInfo"><b>LK Shout</b><span>Shows a big “LK” for everyone</span></div><button class="btn green" data-act="lkShout" data-arg="LK">📣 SHOUT LK</button></div>
       <div class="row"><div class="rowIcon">✏️</div><div class="rowInfo"><b>Custom shout</b><input id="lkText" maxlength="40" placeholder="Type a message"></div><button class="btn" data-act="lkShoutCustom">📣 Shout</button></div>
-      <h3 class="secT">Kick a player (closes their tab)</h3>
-      <div class="row"><div class="rowIcon">🙋</div><div class="rowInfo"><b>${U.esc(S.name)} (you)</b><span>kick yourself</span></div><button class="btn red" data-act="kick" data-arg="${Net.id}" ${Net.online ? '' : 'disabled'}>👢 Kick</button></div>
-      ${others.map(o => `<div class="row"><div class="rowIcon">🙂</div><div class="rowInfo"><b>${U.esc(o.name)}</b><span>💪 ${U.num(o.str || 0)}</span></div><button class="btn red" data-act="kick" data-arg="${o.id}">👢 Kick</button></div>`).join('') || '<div class="empty small">Nobody else is on your server.</div>'}`;
+      <h3 class="secT">Players: kick (closes their tab) or make them small / big</h3>
+      ${who('🙋', U.esc(S.name) + ' (you)', 'kick yourself or change your size', 'me', Net.online)}
+      ${others.map(o => who('🙂', U.esc(o.name), '💪 ' + U.num(o.str || 0), o.id, true)).join('') || '<div class="empty small">Nobody else is on your server.</div>'}`;
+  },
+};
+
+/* ---------------- emote panel (G): all emotes free, 8 per page, ◀ ▶ or A / D to switch ---------------- */
+const EmotePanel = {
+  open: false, page: 0, PER: 8,
+  pages() { return Math.ceil(EMOTES.length / this.PER); },
+  init() {
+    this.el = $('emotePanel');
+    this.el.addEventListener('pointerdown', e => e.stopPropagation());
+    this.el.addEventListener('click', e => {
+      e.stopPropagation();
+      const b = e.target.closest('[data-em]'); if (!b) return;
+      Sound.init(); Sound.play('click');
+      const v = b.dataset.em;
+      if (v === 'prev') this.turn(-1); else if (v === 'next') this.turn(1); else if (v === 'close') this.toggle(false); else this.play(+v);
+    });
+  },
+  toggle(on = !this.open) {
+    if (on && (Drop.active || Game.mode !== 'walk')) { UI.toast('Emotes work while you walk around (not during push-ups or drops).'); return; }
+    this.open = on; this.el.classList.toggle('show', on);
+    if (on) { if (UI.open) UI.close(); this.render(); }
+  },
+  turn(d) { this.page = (this.page + d + this.pages()) % this.pages(); this.render(); },
+  play(i) { if (!EMOTES[i]) return; Game.emote(i); this.render(); },
+  key(k) {
+    if (k === 'a' || k === 'arrowleft') { this.turn(-1); return true; }
+    if (k === 'd' || k === 'arrowright') { this.turn(1); return true; }
+    if (/^[1-8]$/.test(k)) { this.play(this.page * this.PER + (+k - 1)); return true; }
+    if (k === 'escape' || k === 'g') { this.toggle(false); return true; }
+    return false;
+  },
+  render() {
+    const cur = Game.char.av && Game.char.av.emote, start = this.page * this.PER;
+    const list = EMOTES.slice(start, start + this.PER);
+    this.el.innerHTML = `<div class="emHead"><button class="emArrow" data-em="prev">◀</button><b>💃 EMOTES</b><span>Page ${this.page + 1} / ${this.pages()} • A / D</span><button class="emArrow" data-em="next">▶</button><button class="emX" data-em="close">✕</button></div>
+      <div class="emGrid">${list.map(([clip, n, icon], j) => `<button class="emBtn ${cur === clip ? 'on' : ''}" data-em="${start + j}"><i>${j + 1}</i><b>${icon}</b><span>${n}</span></button>`).join('')}</div>
+      <div class="emDots">${Array.from({ length: this.pages() }, (_, p) => `<s class="${p === this.page ? 'on' : ''}"></s>`).join('')}</div>`;
   },
 };

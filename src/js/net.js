@@ -60,7 +60,7 @@ const Net = {
   info() {
     if (!S) return {};
     const pets = S.equipped.slice(0, 3).map(u => { const p = S.pets.find(x => x.u === u); return p ? p.p + 1000 * (p.v || 0) : -1; }).filter(x => x >= 0);
-    return { name: S.name, str: Game.strength(), pets, ex: S.exercise, chain: !!S.chainOn, owner: Admin.on(), fit: Avatar.pack(S.outfit) };
+    return { name: S.name, str: Game.strength(), pets, ex: S.exercise, chain: !!S.chainOn, owner: Admin.on(), lk: Admin.lkOn(), fit: Avatar.pack(S.outfit), sz: Game.sizeK || 1 };
   },
   sendInfo() {
     const i = this.info(), key = JSON.stringify(i);
@@ -87,11 +87,12 @@ const Net = {
       }
       case 'join': this.addOther(m.p); this.refreshPlots(); this.setChip(); UI.toast(`👋 <b>${U.esc(m.p.name)}</b> joined the server`); break;
       case 'leave': { const o = this.others.get(m.id); if (o) { UI.toast(`👋 ${U.esc(o.name)} left`); this.removeOther(o); } this.refreshPlots(); this.setChip(); if (UI.open === 'admin') UI.refresh(); break; }
-      case 'info': { const o = this.others.get(m.id); if (o) { Object.assign(o, { name: m.name, str: m.str, ex: m.ex }); o.char.setChain(m.chain); o.char.setOutfit(Avatar.unpack(m.fit)); this.drawTag(o); this.setPets(o, m.pets || []); this.refreshPlots(); if (UI.open === 'admin') UI.refresh(); } break; }
+      case 'info': { const o = this.others.get(m.id); if (o) { Object.assign(o, { name: m.name, str: m.str, ex: m.ex }); o.char.setChain(m.chain); o.char.setOutfit(Avatar.unpack(m.fit)); o.char.setSize(m.sz || 1); this.drawTag(o); this.setPets(o, m.pets || []); this.refreshPlots(); if (UI.open === 'admin') UI.refresh(); } break; }
       case 'hatch': {
         const o = this.others.get(m.id), id = m.pet % 1000, v = Math.floor(m.pet / 1000), p = PETS[id]; if (!o || !p || !VARIANTS[v]) break;
         const R = RARITIES[p.r], col = R.color === 'rainbow' ? '#ff7af6' : R.color;
-        UI.toast(`🥚 <b>${U.esc(o.name)}</b> hatched a ${v ? VARIANTS[v].icon + ' ' : ''}<b style="color:${col}">${R.name}</b> ${U.esc(petName({ p: id, v }))}!`, col);
+        if (!Hype.remote(o, id, v)) UI.toast(`🥚 <b>${U.esc(o.name)}</b> hatched a ${v ? VARIANTS[v].icon + ' ' : ''}<b style="color:${col}">${R.name}</b> ${U.esc(petName({ p: id, v }))}!`, col);
+        Chat.add(null, `🥚 ${U.esc(o.name)} hatched a ${v ? VARIANTS[v].n + ' ' : ''}${R.name} ${U.esc(PETS[id].n)}!`, col);
         break;
       }
       case 'gift': Admin.receive(m.g, String(m.from || 'Owner')); break;
@@ -126,6 +127,7 @@ const Net = {
     this.others.set(p.id, o);
     char.setChain(p.chain);
     char.useAvatar(Avatar.unpack(p.fit));
+    char.setSize(p.sz || 1);
     this.drawTag(o); this.setPets(o, p.pets || []);
     if (UI.open === 'admin') UI.refresh();
   },
@@ -191,7 +193,7 @@ const Net = {
         if (mode === 3 && EMOTES[c.ex]) ch.playEmote(EMOTES[c.ex][0]); else if (ch.av && ch.av.emote) ch.stopEmote();
         if (mode !== 1) ch.poseLocomotion(dt, U.lerp(a.sp, c.sp, k), !!(c.fl & 1), (c.y - a.y) / Math.max(0.05, (c.t - a.t) / 1000), t);
       }
-      o.tag.position.set(x, y + (mode === 1 ? 2.4 : 3.6), z);
+      o.tag.position.set(x, y + (mode === 1 ? 2.4 : 3.6) * (ch.sizeK || 1), z);
       // their pets trot behind them
       o.pets.forEach((g, i) => {
         const side = (i - (o.pets.length - 1) / 2) * 1.6;

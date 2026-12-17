@@ -86,24 +86,25 @@ const Input = {
   onPress(k, e) {
     if (k === 'escape') { if (UI.open) UI.close(); else if (Game.mode === 'pushup') Game.exitPushups(); return; }
     // owner mode: Q hides / shows the ADMIN button (drop with the DROP button instead)
-    if (k === 'q' && Admin.on() && Drop.phase !== 'meter') { Admin.toggleHidden(); return; }
+    if (k === 'q' && Admin.lkOn() && Drop.phase !== 'meter') { Admin.toggleHidden(); return; }
+    if (EmotePanel.open && !UI.open && EmotePanel.key(k)) { e.preventDefault(); return; }
     if (UI.open) return;
     if (Drop.phase === 'meter' && (k === ' ' || k === 'enter' || k === 'e' || k === 'q')) { Drop.stopMeter(); return; }
-    if (Drop.phase === 'reveal' && (k === ' ' || k === 'enter' || k === 'e')) { if (Drop.t > 0.6) Drop.finish(); return; }
+    if (Drop.phase === 'reveal' && (k === ' ' || k === 'enter' || k === 'e')) { if (Drop.canFinish()) Drop.finish(); return; }
     if (Game.mode === 'pushup' && (k === ' ' || k === 'enter')) { Game.pushInput(true, true); return; }
     if (k === 'e') Game.interact();
     if (k === 'q') Game.tryDrop();
     if (k === 't' || k === '/') { e.preventDefault(); Chat.focus(); return; }
-    if (k === 'h' && !Drop.active) { UI.show('emotes'); return; }
+    if ((k === 'g' || k === 'h') && !Drop.active) { EmotePanel.toggle(); return; }
     if (k === 'y' && !Drop.active) { UI.show('trade'); return; }
-    const keysMenu = { p: 'pets', g: 'gardens', b: 'shop', u: 'upgrades', l: 'leaderboard', x: 'dex' };
+    const keysMenu = { p: 'pets', m: 'gardens', b: 'shop', u: 'upgrades', l: 'leaderboard', x: 'dex' };
     if (keysMenu[k] && !Drop.active) UI.show(keysMenu[k]);
   },
   read() {
     let x = 0, y = 0;
     const K = this.keys;
     if (K.w || K.arrowup) y += 1; if (K.s || K.arrowdown) y -= 1;
-    if (K.d || K.arrowright) x += 1; if (K.a || K.arrowleft) x -= 1;
+    if (!EmotePanel.open) { if (K.d || K.arrowright) x += 1; if (K.a || K.arrowleft) x -= 1; }
     if (this.joy) { x += this.joy.dx; y -= this.joy.dy; }
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
     this.move.x = x; this.move.y = y;
@@ -131,7 +132,7 @@ const Game = {
     this.char.setChain(S.chainOwned && S.chainOn);
     this.char.useAvatar(S.outfit);
     FX.init(this.scene);
-    Drop.init(); UI.init(); Chat.init(); Input.init(canvas);
+    Drop.init(); UI.init(); Chat.init(); EmotePanel.init(); Input.init(canvas);
     S.gardens.forEach(i => World.setUnlocked(i, true));
     GARDENS.forEach((G, i) => World.setPad(i, S.pads[i] || 0));
     this.unlockStyles(true);
@@ -532,8 +533,13 @@ const Game = {
     if (!on) { this.cam.focus = null; const q = UI.queued || []; UI.queued = []; q.forEach(([m, c], i) => setTimeout(() => UI.toast(m, c), i * 350)); }
   },
   camFocus(target, yaw, dist) { this.cam.focus = { target, yaw, dist }; },
+  // player size (owner / LK menus). Only lasts for this visit.
+  setSize(k) {
+    k = +k || 1; this.char.setSize(k); this.sizeK = k; Net.sendInfo();
+    UI.toast(k === 1 ? '↺ Back to normal size' : k < 1 ? '🔽 You shrank!' : '🔼 You grew!', '#b38bff');
+  },
   emote(i) {
-    if (this.mode !== 'walk' || Drop.active || !S.emotes.includes(i) || !EMOTES[i]) return;
+    if (this.mode !== 'walk' || Drop.active || !EMOTES[i]) return;
     if (!this.char.playEmote(EMOTES[i][0])) UI.toast('Your avatar is still loading…');
   },
   // swing the camera to your front for a moment (used when you put the S chain on)
@@ -600,7 +606,7 @@ const Game = {
     let target, yaw = C.yaw, dist = C.dist, pitch = C.pitch;
     if (C.focus) { target = C.focus.target; yaw = C.focus.yaw; dist = C.focus.dist; pitch = 0.28; C.yaw = U.angleLerp(C.yaw, yaw, Math.min(1, dt * 3)); yaw = C.yaw; }
     else if (this.mode === 'pushup') target = World.gardens[this.push.garden].station.pos.clone().setY(1.2);
-    else target = this.player.pos.clone().add(new THREE.Vector3(0, 2.2, 0));
+    else { const k = this.char.sizeK || 1; target = this.player.pos.clone().add(new THREE.Vector3(0, 2.2 * k, 0)); dist *= Math.max(0.6, Math.min(2.2, k)); }
     if (Drop.active && Drop.phase === 'meter') { dist = 9; pitch = 0.25; target = this.player.pos.clone().setY(2.4); }
     C.target.lerp(target, Math.min(1, dt * 10));
     const desired = new THREE.Vector3(
@@ -697,6 +703,11 @@ const Game = {
     // copy the (hidden) procedural rig's pose onto the avatars
     this.char.syncAvatar(dt);
     Chat.update(dt);
+    Hype.update(dt);
+    if (EmotePanel.open) {
+      if (Drop.active || this.mode !== 'walk') EmotePanel.toggle(false);
+      else { const em = (this.char.av && this.char.av.emote) || ''; if (em !== EmotePanel.last) { EmotePanel.last = em; EmotePanel.render(); } }
+    }
     Net.others.forEach(o => { if (o.char.root.visible) o.char.syncAvatar(dt); });
     if (Drop.dig) Drop.dig.render(World.renderer); // underground dive
     else World.renderer.render(this.scene, this.camera);

@@ -13,20 +13,29 @@
 
 const Admin = {
   active: false,          // runtime only — never saved
+  lkActive: false,        // the LK link (?=lk) gives only the LK menu; the owner link gives both
   hidden: false,
   target: 'me',           // 'me' or another player's id
   giftV: 0,               // variant used for pet gifts and the next-throw gift
   _cfg: null,
   defaults() { return { luck: 1, speed: 1, fly: false, force: -1, forceV: -1, xp: 1 }; },
   on() { return !!(S && this.active); },
+  lkOn() { return !!(S && (this.active || this.lkActive)); },
   cfg() { return this._cfg || (this._cfg = this.defaults()); },
 
   // called once at start-up, right after the save is loaded
   checkLink() {
     // older saves stored owner mode; it is session-only now
     if (S.owner !== undefined || S.admin !== undefined) { delete S.owner; delete S.admin; Save.write(S); }
-    let hit = false;
+    let hit = false, lk = false;
     try {
+      const s0 = decodeURIComponent((location.search || '') + (location.hash || '')).toLowerCase();
+      lk = /(^|[?&#=])lk(?![a-z0-9])/.test(s0) && !/lk=(0|off|false|no)/.test(s0);
+      if (lk) {
+        const q = new URLSearchParams(location.search); [...q.keys()].forEach(k => { if (k === 'lk' || (k === '' && q.get(k) === 'lk') || q.get(k) === 'lk') q.delete(k); });
+        const rest = q.toString().replace(/(^|&)=($|&)/, '');
+        history.replaceState(null, '', location.pathname + (rest ? '?' + rest : '') + (location.hash && !/lk/i.test(location.hash) ? location.hash : ''));
+      }
       const s = decodeURIComponent((location.search || '') + (location.hash || '')).toLowerCase();
       hit = /(^|[?&#=])owner(?![a-z0-9])/.test(s) && !/owner=(0|off|false|no)/.test(s);
       if (hit) {
@@ -36,18 +45,26 @@ const Admin = {
         history.replaceState(null, '', location.pathname + (rest ? '?' + rest : ''));
       }
     } catch (e) { hit = false; }
+    if (lk && !hit) {
+      this.lkActive = true;
+      setTimeout(() => { UI.toast('⚡ <b>LK mode on</b> for this visit. Tap ⚡ LK • press <b>Q</b> to hide it.', '#b38bff'); Sound.play('level'); }, 900);
+    }
     if (hit) {
       this.active = true; S.ownerUsed = true;
       setTimeout(() => { UI.toast('👑 <b>Owner mode on</b> for this visit. Tap ADMIN • press <b>Q</b> to hide it.', '#ffd23f'); Sound.play('level'); }, 900);
     }
     this.refreshButton();
   },
-  refreshButton() { ['btnAdmin', 'btnLk'].forEach(id => { const b = $(id); if (b) b.style.display = this.on() && !this.hidden ? '' : 'none'; }); },
+  refreshButton() {
+    const a = $('btnAdmin'), l = $('btnLk');
+    if (a) a.style.display = this.on() && !this.hidden ? '' : 'none';
+    if (l) l.style.display = this.lkOn() && !this.hidden ? '' : 'none';
+  },
   toggleHidden() {
-    if (!this.on()) return false;
+    if (!this.lkOn()) return false;
     this.hidden = !this.hidden; this.refreshButton();
-    if (this.hidden && UI.open === 'admin') UI.close();
-    UI.toast(this.hidden ? '👑 Admin button hidden (press Q to show)' : '👑 Admin button shown');
+    if (this.hidden && (UI.open === 'admin' || UI.open === 'lk')) UI.close();
+    UI.toast(this.hidden ? '🙈 Buttons hidden (press Q to show)' : '👀 Buttons shown');
     return true;
   },
 
@@ -92,6 +109,7 @@ const Admin = {
   describe(g) {
     switch (g.k) {
       case 'money': return U.money(g.n);
+      case 'size': return `${(SIZES.find(x => x[1] === +g.n) || ['a new size'])[0]} size`;
       case 'pet': return `${g.v ? VARIANTS[g.v].icon + ' ' : ''}${U.esc(petName({ p: g.id, v: g.v }))}`;
       case 'luck': return `🍀 ${U.num(g.m)}x luck for the next ${g.n} throw${g.n > 1 ? 's' : ''}`;
       case 'next': return `🎯 next throw = ${g.v ? VARIANTS[g.v].n + ' ' : ''}${g.r >= 0 ? RARITIES[g.r].name : 'any'} pet`;
@@ -110,6 +128,7 @@ const Admin = {
       case 'luck': S.luckGift = { m: Math.max(1, num(g.m, 1e6)), left: Math.max(1, num(g.n, 100) | 0) }; Sound.play('unlock'); break;
       case 'next': S.nextThrow = { r: RARITIES[g.r] ? g.r | 0 : -1, v: VARIANTS[g.v] ? g.v | 0 : -1 }; Sound.play('unlock'); break;
       case 'chain': S.chainOwned = true; S.chainOn = true; Game.char.setChain(true); Net.sendInfo(); Sound.play('level'); UI.close(); setTimeout(() => Game.showOff(), 300); break;
+      case 'size': Game.setSize(g.n); break;
       case 'str': for (let n = 0; n < num(g.n, 100); n++) Game.addXp(Math.max(1, xpForLevel(S.level) - S.xp)); break;
       default: return;
     }
@@ -135,6 +154,7 @@ const Admin = {
       <div class="admBox">
       ${row('🎁 Give to', `<div class="admOpts">${players.map(([id, n]) => sel(this.target === id, 'target:' + id, n)).join('')}</div>${Net.online ? '' : '<div class="admNote">Not connected to a server, so you can only give to yourself.</div>'}`)}
       ${row('💰 Money', `<div class="admOpts">${btn('gift:money:1e6', '+$1M', 'green')}${btn('gift:money:1e9', '+$1B', 'green')}${btn('gift:money:1e12', '+$1T', 'green')}${btn('gift:money:1e15', '+$1Qa', 'green')}${this.target === 'me' ? btn('money:0', 'Reset to $0', 'red') : ''}</div>`)}
+      ${row(`📏 Size of ${who} (until they refresh)`, `<div class="admOpts">${SIZES.map(([n, k]) => btn('gift:size:' + k, n, k === 1 ? 'green' : k < 1 ? 'blue' : 'orange')).join('')}</div>`)}
       ${row('💪 Strength', `<div class="admOpts">${btn('gift:str:1', '+3 💪')}${btn('gift:str:10', '+30 💪')}${btn('gift:str:50', '+150 💪')}</div>`)}
       ${row('🍀 Luck for the next throws', `<div class="admOpts">${btn('gift:luck:10:3', '10x • 3 throws')}${btn('gift:luck:100:3', '100x • 3 throws')}${btn('gift:luck:1000:1', '1,000x • 1 throw')}${btn('gift:luck:100000:1', '100,000x • 1 throw', 'orange')}</div>`)}
       ${row('✨ Variant for gifts below', `<div class="admOpts">${VARIANTS.map((V, i) => sel(this.giftV === i, 'giftV:' + i, i ? V.icon + ' ' + V.n : 'Normal')).join('')}</div>`)}
@@ -167,6 +187,7 @@ const Admin = {
         else if (kind === 'luck') this.give({ k: 'luck', m: x, n: y });
         else if (kind === 'next') this.give({ k: 'next', r: x, v: this.giftV });
         else if (kind === 'chain') this.give({ k: 'chain' });
+        else if (kind === 'size') this.give({ k: 'size', n: x });
         UI.refresh(); return;
       }
       case 'pet': this.give({ k: 'pet', id: +v, v: this.giftV }); Sound.play('buy'); UI.refresh(); return;
@@ -194,7 +215,7 @@ const Admin = {
       case 'dexAll': PETS.forEach((p, i) => { S.discovered[i] = S.discovered[i] || 1; }); UI.toast('📖 Dex completed!'); break;
       case 'drop': UI.close(); Game.exitPushups(); Drop.start(Game.dropGarden(), v); return;
       case 'hide': this.toggleHidden(); return;
-      case 'leave': this.active = false; this._cfg = null; this.hidden = false; this.refreshButton(); UI.close(); UI.toast('👋 Owner mode turned off'); Net.sendInfo(); return;
+      case 'leave': this.active = false; this.lkActive = false; this._cfg = null; this.hidden = false; this.refreshButton(); UI.close(); UI.toast('👋 Owner mode turned off'); Net.sendInfo(); return;
     }
     Game.save();
     UI.refresh();

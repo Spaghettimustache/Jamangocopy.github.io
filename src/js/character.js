@@ -183,6 +183,8 @@ class Character {
     if (this.badge) { this.badge.visible = !on; this.star.visible = !on; }
   }
 
+  setSize(k) { this.sizeK = Math.max(0.2, Math.min(4, +k || 1)); this.root.scale.setScalar(this.sizeK); }
+
   /* ----- pose blending: every pose is solved directly, then eased from the previous frame ----- */
   _snap() { this.bones.forEach((b, i) => this.prevQ[i].copy(b.quaternion)); this.prevPos.copy(this.body.position); }
   _blend(k) {
@@ -209,7 +211,7 @@ class Character {
   resetLimbs() {
     [this.armL, this.armR, this.legL, this.legR].forEach(l => { l.up.quaternion.identity(); l.low.quaternion.identity(); });
     this.body.quaternion.identity(); this.body.position.set(0, 1.0, 0); this.head.rotation.set(0, 0, 0);
-    this.root.scale.set(1, 1, 1); this.torso.scale.set(1.12, 1, 0.66);
+    this.root.scale.setScalar(this.sizeK || 1); this.torso.scale.set(1.12, 1, 0.66);
     this.aura.visible = false; this.blob.visible = true;
   }
 
@@ -244,7 +246,7 @@ class Character {
       LR.up.rotation.x = U.lerp(0.05, -0.25, k); LR.low.rotation.x = U.lerp(0.25, 0.8, k);
       pitch = U.lerp(0.05, -0.08, k) + Math.min(speed, 12) * 0.012;
       this.head.rotation.x = U.lerp(0.15, -0.1, k);
-      const st = 1 + U.clamp(vy * 0.006, -0.04, 0.07); this.root.scale.set(1 / Math.sqrt(st), st, 1 / Math.sqrt(st));
+      const st = 1 + U.clamp(vy * 0.006, -0.04, 0.07), K = this.sizeK || 1; this.root.scale.set(K / Math.sqrt(st), K * st, K / Math.sqrt(st));
       this.setFace(k > 0.5 ? 'happy' : 'wow');
     } else if (speed > 0.4) {
       const runK = U.clamp((speed - 5) / 4.5, 0, 1), amp = U.clamp(speed / 4, 0.25, 1);
@@ -287,7 +289,7 @@ class Character {
       LL.up.rotation.x -= 0.55 * L; LR.up.rotation.x -= 0.55 * L; LL.low.rotation.x += 1.05 * L; LR.low.rotation.x += 1.05 * L;
       pitch += 0.3 * L;
       A.up.rotation.z += 0.25 * L; B.up.rotation.z -= 0.25 * L;
-      const sq = 1 - 0.07 * L; this.root.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
+      const sq = 1 - 0.07 * L, K = this.sizeK || 1; this.root.scale.set(K / Math.sqrt(sq), K * sq, K / Math.sqrt(sq));
     }
     body.position.y = y;
     body.quaternion.setFromEuler(new THREE.Euler(pitch, twist, roll + this.lean, 'YXZ'));
@@ -295,7 +297,7 @@ class Character {
     this.head.rotation.z -= this.lean * 0.6;
     // contact shadow shrinks while airborne (root follows the player's height)
     const h = Math.max(0, this.root.position.y);
-    this.blob.position.y = 0.03 - h / this.root.scale.y; this.blob.scale.setScalar(Math.max(0.35, 1 - h * 0.12));
+    this.blob.position.y = 0.03 - h / (this.root.scale.y / (this.sizeK || 1)); this.blob.scale.setScalar(Math.max(0.35, 1 - h * 0.12));
     this.blob.material.opacity = Math.max(0.25, 1 - h * 0.15);
     this.updateFace(dt);
     this._blend(damp(16, dt));

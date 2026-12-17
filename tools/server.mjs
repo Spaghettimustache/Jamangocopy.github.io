@@ -7,7 +7,7 @@
 //   client -> {t:'info', name, str, pets, ex, chain, owner}  /  {t:'hatch', pet}
 //   client -> {t:'gift', to, g}  (owner panel only)  ->  target gets {t:'gift', from, g}
 //   client -> {t:'chat', m}                       ->  room gets {t:'chat', id, name, m}
-//   client -> {t:'kick', to} / {t:'shout', m}     (owner only) -> target gets {t:'kicked'} / everyone gets {t:'shout', from, m}
+//   client -> {t:'kick', to} / {t:'shout', m}     (owner or LK link) -> target gets {t:'kicked'} / everyone gets {t:'shout', from, m}
 //   trading:  {t:'treq', to} -> {t:'treq', from, name};  {t:'tacc', from} / {t:'tdeny', from}
 //             {t:'toffer', pets:[n..]}, {t:'tready', on}, {t:'tcancel'}  ->  {t:'tstate', ...}, {t:'tdone', give, get}, {t:'tend', why}
 //   pet numbers are id + 1000 * variant (0 normal, 1 gold, 2 diamond)
@@ -154,7 +154,7 @@ function pickRoom(want) {
   rooms.set(room.id, room);
   return room;
 }
-const pub = p => ({ id: p.id, slot: p.slot, name: p.name, str: p.str, pets: p.pets, ex: p.ex, chain: p.chain, owner: p.owner, fit: p.fit, x: p.s[0], z: p.s[2] });
+const pub = p => ({ id: p.id, slot: p.slot, name: p.name, str: p.str, pets: p.pets, ex: p.ex, chain: p.chain, owner: p.owner, fit: p.fit, sz: p.sz, x: p.s[0], z: p.s[2] });
 const sendTo = (p, msg) => p.sock.send(JSON.stringify(msg));
 const byId = id => { for (const c of clients) if (c.id === id && c.room) return c; return null; };
 // chat: strip markup / control characters and mask a few rude words
@@ -198,7 +198,7 @@ function onConnect(sock, ip) {
       if (v.every(Number.isFinite)) { me.s = v; me.s[5] = v[5] & 7; me.s[6] = Math.max(0, Math.min(99, v[6] | 0)); }
     } else if (m.t === 'info') {
       Object.assign(me, readInfo(m));
-      broadcast(me.room, { t: 'info', id: me.id, name: me.name, str: me.str, pets: me.pets, ex: me.ex, chain: me.chain, owner: me.owner, fit: me.fit }, me);
+      broadcast(me.room, { t: 'info', id: me.id, name: me.name, str: me.str, pets: me.pets, ex: me.ex, chain: me.chain, owner: me.owner, fit: me.fit, sz: me.sz }, me);
     } else if (m.t === 'hatch' && okPet(m.pet)) {
       if ((me.hatchT || 0) < Date.now() - 2000) { me.hatchT = Date.now(); broadcast(me.room, { t: 'hatch', id: me.id, pet: m.pet }, me); }
     } else if (m.t === 'chat') {
@@ -206,10 +206,10 @@ function onConnect(sock, ip) {
       if (!txt || now - (me.chatT || 0) < 900) return;
       me.chatT = now;
       broadcast(me.room, { t: 'chat', id: me.id, name: me.name, m: txt, owner: !!me.owner }, me);
-    } else if (m.t === 'kick' && me.owner && Number.isInteger(m.to)) {
+    } else if (m.t === 'kick' && (me.owner || me.lk) && Number.isInteger(m.to)) {
       const c = m.to === me.id ? me : byId(m.to);
       if (c) { sendTo(c, { t: 'kicked', by: me.name }); setTimeout(() => c.sock.close(), 400); }
-    } else if (m.t === 'shout' && me.owner) {
+    } else if (m.t === 'shout' && (me.owner || me.lk)) {
       const now = Date.now(); if (now - (me.shoutT || 0) < 1500) return; me.shoutT = now;
       const txt = chatText(m.m, 40) || 'LK';
       const out = JSON.stringify({ t: 'shout', from: me.name, m: txt });
@@ -244,7 +244,7 @@ function onConnect(sock, ip) {
       } else tradeState(tr);
     } else if (m.t === 'tcancel' && me.trade) {
       endTrade(me.trade, `${me.name} cancelled the trade`);
-    } else if (m.t === 'gift' && me.owner && Number.isInteger(m.to) && m.g && typeof m.g === 'object') {
+    } else if (m.t === 'gift' && (me.owner || (me.lk && m.g && m.g.k === 'size')) && Number.isInteger(m.to) && m.g && typeof m.g === 'object') {
       // owner panel gifts: relayed to one player (any server). Small objects only.
       const g = m.g, txt = JSON.stringify(g);
       if (txt.length > 200 || typeof g.k !== 'string') return;
@@ -262,7 +262,7 @@ function onConnect(sock, ip) {
 }
 function readInfo(m) {
   return { name: clean(m.name), str: num(m.str, 1e9), ex: Math.max(0, Math.min(99, m.ex | 0)),
-    chain: !!m.chain, owner: !!m.owner,
+    chain: !!m.chain, owner: !!m.owner, lk: !!m.lk, sz: Math.max(0.2, Math.min(4, Number(m.sz) || 1)),
     fit: Array.isArray(m.fit) ? m.fit.slice(0, 8).map(x => Math.max(-1, Math.min(63, x | 0))) : null,
     pets: Array.isArray(m.pets) ? m.pets.filter(okPet).slice(0, 3) : [] };
 }
