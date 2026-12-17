@@ -177,6 +177,7 @@ class Character {
       const back = pend.clone(); back.position.set(0, 0.95, -0.27); back.rotation.set(0.25, Math.PI, 0); back.scale.setScalar(0.85); c.add(back);
       c.traverse(o => { if (o.isMesh) o.castShadow = false; });
       this.body.add(c);
+      if (this.av) this._chainToAvatar();
     }
     this.chain.visible = on;
     if (this.badge) { this.badge.visible = !on; this.star.visible = !on; }
@@ -348,6 +349,7 @@ class Character {
   }
   // world position between both hands (to keep a held object in them)
   handsWorld(out = new THREE.Vector3()) {
+    if (this.av) return this.handsWorldAvatar(out);
     this.root.updateMatrixWorld(true);
     const a = this.armL.low.localToWorld(new THREE.Vector3(0, -0.47, 0)), b = this.armR.low.localToWorld(new THREE.Vector3(0, -0.47, 0));
     return out.copy(a).add(b).multiplyScalar(0.5);
@@ -382,6 +384,7 @@ class Character {
      hip: Vector3, pitch: body pitch (0 = upright, PI/2 = face down plank)
      hands/feet: root space targets, elbow/knee: bend hints (body space)            */
   applyPose(P) {
+    this.ikP = P;
     this.resetLimbs();
     this.body.position.copy(P.hip);
     this.body.quaternion.setFromEuler(new THREE.Euler(P.pitch, 0, P.roll || 0, 'ZXY'));

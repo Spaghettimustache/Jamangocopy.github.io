@@ -23,6 +23,8 @@ no install, no internet and no server needed.
 | Drop an egg | `Q` or **DROP!** | **DROP!** |
 | Do a push-up | `Space` / hold **PUSH!** | Tap or hold **PUSH!** |
 | Menus | `P` pets, `X` dex, `G` gardens, `B` shop, `U` push-up styles, `L` leaderboard, `Esc` close | Side buttons |
+| Chat | `T` or `/`, type, `Enter` | 💬 button |
+| Emotes / trading | `H` emotes, `Y` trade | 💃 EMOTE / 🤝 TRADE buttons |
 
 ### The game loop
 1. **Spawn on your plot.** Every server has 6 players, one per plot. You spawn on your plot with your name floating
@@ -35,9 +37,11 @@ no install, no internet and no server needed.
    Push-up *styles* are free and only change the look; new ones unlock as you get stronger.
 4. **DROP! → pets.** Drops are free and eggs can't be bought: **your egg levels up every 3 levels** (more luck and a fancier shell).
    Stop the power meter in the gold **PERFECT** zone; the egg digs through 5 soil layers. Each dig hides
-   **no gift (25%), one gift (50%) or two gifts (25%)**: tap them for **2x luck** each. Then it hatches (Common → Secret).
+   **no gift (25%), one gift (50%) or two gifts (25%)**: tap them for **2x luck** each. Then the **RNG reel** spins: pitch-black
+   pets shuffle past, slow down and land on yours, showing its name, rarity and "1 in X" odds. Good pets are rare: a Celestial is 1 in 2.5 trillion.
 5. **Pets → money.** Equipped pets follow you, earn **$ every second** (even a little while offline) and add **luck**.
-6. **Save up → unlock** new gardens, potions and perks. Buy more **pet slots (up to 12)** at the PET SLOTS sign next to the plots (hold E on its button).
+6. **Trade and dress up.** Trade pets with other players on your server (both press Ready). Buy clothes, hats, wings and emotes in the Shop: everyone sees your outfit.
+7. **Save up → unlock** new gardens, potions and perks. Buy more **pet slots (up to 12)** at the PET SLOTS sign next to the plots (hold E on its button).
 
 ## What's included
 
@@ -45,13 +49,15 @@ no install, no internet and no server needed.
   drop zone, pet pen, gate, lamps, flower beds and tree ring sit in exactly the same places in every garden.
   Only the theme changes: ground, trees, bushes, flowers, lamps, colors, centrepiece, landmark and soil layers:
   Sunny Meadow · Candy Cane Grove · Mushroom Hollow · Desert Oasis · Coral Lagoon · Lava Gardens · Crystal Cavern · Cosmic Garden.
-- **A detailed player character**: smooth sculpted body and face (glossy eyes that blink, brows, smile), and blended
-  idle (breathing, looking around), walk and run (leans into turns), jump, fall and landing-squash animations.
+- **The player avatar** (`assets/avatar.glb`, the uploaded modular avatar) for every player, driven by the game's blended
+  idle, walk, run, jump and push-up animations (with IK so hands and feet stay planted), plus Wave and Dance emotes.
+  **22 clothing items** to buy: 5 shirts, 4 pants, 2 shoes, 2 hairstyles, hats, shades, scarf, backpack, cape and angel wings.
+- **Chat** with speech bubbles over heads, and **pet trading** between players.
 - **50 pets** with unique blocky-but-smooth 3D models (rounded blocks, toy style) that move in their own way (trot, hop, squish, waddle, scurry, swim, stomp, fly),
   blink, wag their tails and have one of 5 **personalities** (Playful, Sleepy, Proud, Shy, Hyper) that decides their idle tricks.
-  **7 rarities** (Common, Uncommon, Rare, Epic, Legendary, Mythical, Secret),
+  **10 rarities** (Common → Secret, Godly, Cosmic, Celestial) and Gold / Diamond variants,
   luck bonuses, income, inventory, equip/unequip, *Equip Best*, selling, a hatch animation and a **Pet Dex**.
-- **50 pad upgrades per garden** (Yoga Mat → Ultimate Pad) bought at an in-world button, **rebirths**, plus **40 free push-up styles**, each with its own animation (knee, wide, diamond, incline, decline, clap, spiderman, archer,
+- **50 pad upgrades per garden** (Yoga Mat → Ultimate Pad), each with its own pattern (planks, scales, stars, lava veins, circuits, gems…), bought at an in-world button, **rebirths**, plus **40 free push-up styles**, each with its own animation (knee, wide, diamond, incline, decline, clap, spiderman, archer,
   pike, hindu, superman, typewriter, one-arm, fingertip, double/triple clap, handstand, planche, cosmic one-finger).
   Pads decide XP and cash per rep; styles unlock with strength and only change the look.
 - **Economy:** money counter with income per second, free drops with an egg that levels up with you, 2x XP/Luck/Money potions, perks (Speed Sneakers,
@@ -75,7 +81,10 @@ https://spaghettimustache.github.io/push-up-gardens/?=owner
 button appears in the HUD.
 
 - **This visit only:** refresh or reopen the page and the panel is gone (everything you got stays). Open the owner link again to get it back.
-- **Q** hides / shows the ADMIN button (in owner mode Q doesn't drop; use the DROP button).
+- **Q** hides / shows the ADMIN and LK buttons (in owner mode Q doesn't drop; use the DROP button).
+- **⚡ LK menu:** *Shout* puts a giant rainbow "LK" (or your own text) on every player's screen on every server, and
+  *Kick* removes a player (you can kick yourself too). Kicked players get disconnected and the game tries to close their tab;
+  browsers only let a page close tabs it opened itself, so if the tab stays open they see a "You were kicked" screen instead.
 - **Give to** any player on your server (or yourself): money, strength, luck for their next throws, their **next throw**
   (any rarity, Normal / Gold / Diamond), any pet (Normal / Gold / Diamond) and the **custom S chain**.
 - Cheats for yourself: XP and luck multipliers, force every hatch (rarity and variant), walk speed, fly, unlock everything, free drops, complete the Dex.
@@ -102,14 +111,18 @@ src/
   js/core.js               ← helpers, sound, save system, leaderboard service
   js/gfx.js                ← rounded geometry, procedural textures, materials, instanced batching
   js/world.js              ← renderer, lights, sky, plaza, shared garden LAYOUT + 8 THEMES
-  js/character.js          ← smooth player model, blended locomotion, 20 push-up animations (IK)
+  js/character.js          ← player rig: blended locomotion, 40 push-up animations (IK)
+  js/avatar.js             ← loads the avatar GLB, clothes, emotes, copies the rig's pose onto it
   js/pets.js               ← rigged 3D pets, movement styles, personalities, hatch roll, thumbnails
   js/drop.js               ← particles, drop meter → 3D throw → 3D dig tunnel → hatch sequence
   js/ui.js                 ← HUD + every menu
   js/admin.js              ← owner panel (?=owner link)
   js/net.js                ← multiplayer client (other players, plots, name tags)
+  js/social.js             ← chat, trading, owner kick / LK shout
   js/main.js               ← game state, input, camera, economy, main loop
 vendor/three.min.js        ← Three.js r158 (MIT, see vendor/three.LICENSE)
+vendor/gltf-addons.min.js  ← GLTFLoader + SkeletonUtils (three.js, MIT) and the meshoptimizer decoder (MIT)
+assets/avatar.glb          ← the avatar + all clothing items (compressed; embedded into index.html by the build)
 tools/build.mjs            ← bundles everything into index.html
 tools/server.mjs           ← multiplayer + online leaderboard server (no dependencies)
 render.yaml, Dockerfile    ← one-click deploy files for the leaderboard server
@@ -175,4 +188,5 @@ Everything is sent from browsers, so anyone could send fake numbers: treat the b
 
 ## Credits
 Game code: written for this project. 3D engine: [three.js](https://threejs.org) r158 (MIT License).
-All 3D models, sounds and music are generated in code, so there are no third-party art or audio assets.
+The player avatar and clothes come from the uploaded `Avatar.glb` / `Cosmetics.zip` pack (compressed with glTF-Transform).
+Everything else (pets, gardens, sounds, music) is generated in code.

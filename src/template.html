@@ -30,15 +30,19 @@
   <div id="netChip" class="off">⚪ Offline</div>
   <div id="hint"></div>
   <div id="toasts"></div>
+  <div id="chat"><button id="chatBtn">💬</button><div id="chatLog"></div><div id="chatRow"><input id="chatInput" maxlength="120" placeholder="Say something… (Enter to send)" autocomplete="off"><button id="chatSend">Send</button></div></div>
 
   <div class="col" id="colL">
     <button class="hudBtn b-purple" id="btnPets">🐾<span>PETS</span><i id="petCount">0/3</i></button>
     <button class="hudBtn b-orange" id="btnDex">📖<span>DEX</span></button>
     <button class="hudBtn b-green" id="btnGardens">🗺️<span>GARDENS</span></button>
     <button class="hudBtn b-owner" id="btnAdmin" style="display:none">👑<span>ADMIN</span></button>
+    <button class="hudBtn b-lk" id="btnLk" style="display:none">⚡<span>LK</span></button>
   </div>
   <div class="col" id="colR">
     <button class="hudBtn b-pink" id="btnShop">🛒<span>SHOP</span></button>
+    <button class="hudBtn b-teal" id="btnTrade">🤝<span>TRADE</span></button>
+    <button class="hudBtn b-blue" id="btnEmote">💃<span>EMOTE</span></button>
     <button class="hudBtn b-gold" id="btnBoard">🏆<span>LEADERS</span></button>
     <button class="hudBtn b-gray" id="btnSettings">⚙️<span>SETTINGS</span></button>
   </div>
@@ -85,6 +89,9 @@
   <div><div><span id="revName"></span><span id="revNew">NEW!</span></div><div id="revStats"></div><div class="revHint">tap to continue</div></div>
 </div>
 <div id="flash"></div>
+<div id="hatchReel"><div class="reelTitle" id="reelTitle">HATCHING…</div><div class="reelWin"><div class="reelStrip" id="reelStrip"></div><div class="reelPointer"></div></div><div class="reelResult" id="reelResult"></div></div>
+<div id="shout"></div>
+<div id="kicked"></div>
 
 <div id="modalWrap">
   <div id="modal">

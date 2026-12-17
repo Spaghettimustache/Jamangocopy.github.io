@@ -25,32 +25,32 @@ const CONFIG = {
 
 /* ---------------- Rarities ---------------- */
 const RARITIES = [
-  { id: 'common',    name: 'Common',    color: '#c9ced6', luck: 0.05, money: 1 },
-  { id: 'uncommon',  name: 'Uncommon',  color: '#5fe06a', luck: 0.10, money: 2 },
-  { id: 'rare',      name: 'Rare',      color: '#3d9bff', luck: 0.20, money: 5 },
-  { id: 'epic',      name: 'Epic',      color: '#b15cff', luck: 0.40, money: 12 },
-  { id: 'legendary', name: 'Legendary', color: '#ffb92e', luck: 1.00, money: 40 },
-  { id: 'mythical',  name: 'Mythical',  color: '#ff3d6e', luck: 2.50, money: 150 },
-  { id: 'secret',    name: 'Secret',    color: 'rainbow', luck: 10.0, money: 1000 },
-  { id: 'godly',     name: 'Godly',     color: '#ff2d55', luck: 15,   money: 4000 },
-  { id: 'cosmic',    name: 'Cosmic',    color: '#8a5cff', luck: 22,   money: 15000 },
-  { id: 'celestial', name: 'Celestial', color: '#7ff6ff', luck: 30,   money: 60000 },
+  { id: 'common',    name: 'Common',    color: '#c9ced6', luck: 0.02, money: 1 },
+  { id: 'uncommon',  name: 'Uncommon',  color: '#5fe06a', luck: 0.04, money: 2 },
+  { id: 'rare',      name: 'Rare',      color: '#3d9bff', luck: 0.08, money: 5 },
+  { id: 'epic',      name: 'Epic',      color: '#b15cff', luck: 0.15, money: 12 },
+  { id: 'legendary', name: 'Legendary', color: '#ffb92e', luck: 0.30, money: 40 },
+  { id: 'mythical',  name: 'Mythical',  color: '#ff3d6e', luck: 0.60, money: 150 },
+  { id: 'secret',    name: 'Secret',    color: 'rainbow', luck: 1.5,  money: 1000 },
+  { id: 'godly',     name: 'Godly',     color: '#ff2d55', luck: 3,    money: 4000 },
+  { id: 'cosmic',    name: 'Cosmic',    color: '#8a5cff', luck: 5,    money: 15000 },
+  { id: 'celestial', name: 'Celestial', color: '#7ff6ff', luck: 8,    money: 60000 },
 ];
 // Base "1 in N" chance per rarity (before luck). Common is the fallback.
 // Throws give a LOT of luck (hundreds of x), so the odds are big too.
-const RARITY_ODDS = [1, 60, 450, 4000, 40000, 500000, 25000000, 250000000, 2500000000, 25000000000];
+const RARITY_ODDS = [1, 80, 900, 12000, 150000, 2.5e6, 2.5e8, 5e9, 1e11, 2.5e12];
 
 /* Pet variants: any hatch can come out Gold or Diamond (luck helps a little). */
 const VARIANTS = [
   { n: '',        icon: '',   mult: 1,  chance: 0 },
-  { n: 'Gold',    icon: '🥇', mult: 3,  chance: 1 / 25 },
-  { n: 'Diamond', icon: '💎', mult: 10, chance: 1 / 250 },
+  { n: 'Gold',    icon: '🥇', mult: 3,  chance: 1 / 60 },
+  { n: 'Diamond', icon: '💎', mult: 10, chance: 1 / 1000 },
 ];
 function rollVariant(luck) {
   const k = 1 + Math.log10(Math.max(1, luck)) / 2;
   const r = Math.random();
-  if (r < Math.min(0.05, VARIANTS[2].chance * k)) return 2;
-  if (r < Math.min(0.3, VARIANTS[1].chance * k)) return 1;
+  if (r < Math.min(0.02, VARIANTS[2].chance * k)) return 2;
+  if (r < Math.min(0.12, VARIANTS[1].chance * k)) return 1;
   return 0;
 }
 // stats of an owned pet {p: id, v: variant}

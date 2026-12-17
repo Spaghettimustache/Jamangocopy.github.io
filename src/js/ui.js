@@ -18,6 +18,9 @@ const UI = {
     bind('btnBoard', () => this.show('leaderboard'));
     bind('btnSettings', () => this.show('settings'));
     bind('btnAdmin', () => this.show('admin'));
+    bind('btnLk', () => { if (Admin.on()) this.show('lk'); });
+    bind('btnTrade', () => this.show('trade'));
+    bind('btnEmote', () => this.show('emotes'));
     bind('modalClose', () => this.close());
     $('modalWrap').addEventListener('pointerdown', e => { if (e.target === $('modalWrap')) this.close(); });
     $('dropBtn').addEventListener('click', e => { e.stopPropagation(); Sound.init(); Game.tryDrop(); });
@@ -87,14 +90,15 @@ const UI = {
     this.render();
   },
   close() { this.open = null; $('modalWrap').classList.remove('show'); this.selectedPet = null; },
-  defaultTab(name) { return { shop: 'boosts', leaderboard: 'level' }[name] || null; },
+  defaultTab(name) { return { shop: 'clothes', leaderboard: 'level' }[name] || null; },
   refresh() { if (this.open) this.render(); },
 
   render() {
-    const titles = { pets: '🐾 Pets', dex: '📖 Pet Dex', gardens: '🗺️ Gardens', shop: '🛒 Shop', upgrades: '🤸 Push-up Styles', pad: '⬆ Upgrade Pad', slots: '🐾 Pet Slots', leaderboard: '🏆 Leaderboards', settings: '⚙️ Settings', admin: '👑 Owner Panel' };
+    if (!this.open) return;
+    const titles = { pets: '🐾 Pets', dex: '📖 Pet Dex', gardens: '🗺️ Gardens', shop: '🛒 Shop', upgrades: '🤸 Push-up Styles', pad: '⬆ Upgrade Pad', slots: '🐾 Pet Slots', leaderboard: '🏆 Leaderboards', settings: '⚙️ Settings', admin: '👑 Owner Panel', emotes: '💃 Emotes', trade: '🤝 Trading', lk: '⚡ LK Menu' };
     $('modalTitle').textContent = titles[this.open];
     const tabs = {
-      shop: [['boosts', '⚡ Boosts'], ['perks', '⭐ Perks']],
+      shop: [['clothes', '👕 Clothes'], ['emotes', '💃 Emotes'], ['boosts', '⚡ Boosts'], ['perks', '⭐ Perks']],
       leaderboard: [['level', '💪 Strength'], ['money', 'Money'], ['pets', 'Pets'], ['xp', 'XP']],
     }[this.open];
     const tabEl = $('modalTabs');
@@ -103,7 +107,7 @@ const UI = {
     tabEl.querySelectorAll('.tab').forEach(b => b.onclick = () => { Sound.play('click'); this.tab = b.dataset.tab; this.render(); });
     const body = $('modalBody');
     const scroll = body.scrollTop;
-    body.innerHTML = this.open === 'admin' ? Admin.render() : this['render_' + this.open]();
+    body.innerHTML = this.open === 'admin' ? Admin.render() : this.open === 'trade' ? Trade.render() : this.open === 'lk' ? Owner.render() : this['render_' + this.open]();
     body.scrollTop = scroll;
     body.querySelectorAll('[data-act]').forEach(b => b.addEventListener('click', e => {
       e.stopPropagation();
@@ -197,6 +201,27 @@ const UI = {
   /* ---------- Shop ---------- */
   render_shop() {
     const best = Math.max(...S.gardens);
+    if (this.tab === 'clothes') {
+      if (!Avatar.ready) { Avatar.whenReady(() => { if (this.open === 'shop') this.refresh(); }); return '<div class="empty">Loading clothes…</div>'; }
+      const names = { shirt: '👕 Shirts', pants: '👖 Pants', shoes: '👟 Shoes', hair: '💇 Hair', head: '🎩 Hats', face: '🕶️ Face', neck: '🧣 Neck', back: '🎒 Back' };
+      return '<p class="note">Buy clothes and tap one you own to wear it. Everyone on your server sees your outfit!</p>' + CLOTH_SLOTS.map(sl => {
+        const items = CLOTHES.map((c, i) => [c, i]).filter(([c]) => c[2] === sl);
+        return `<h3 class="secT">${names[sl]}</h3><div class="grid">${items.map(([c, i]) => {
+          const own = S.clothes.includes(i), on = S.outfit[sl] === i;
+          const btn = on ? (DEFAULT_OUTFIT[sl] === -1 || sl === 'hair' ? `<button class="btn red" data-act="unwear" data-arg="${sl}">Take off</button>` : '<button class="btn" disabled>Wearing</button>')
+            : own ? `<button class="btn green" data-act="wear" data-arg="${i}">Wear</button>`
+            : `<button class="btn green" data-act="buyCloth" data-arg="${i}" ${S.money >= c[3] ? '' : 'disabled'}>${U.money(c[3])}</button>`;
+          return `<div class="pcard ccard ${on ? 'eq' : ''}" style="--rc:${c[4]}"><img src="${Avatar.thumb(i)}" alt=""><div class="pname">${c[1]}</div>${btn}</div>`;
+        }).join('')}</div>`;
+      }).join('');
+    }
+    if (this.tab === 'emotes') {
+      return '<p class="note">Emotes play while you stand still. Press <b>H</b> (or the 💃 button) to open them fast. Others see them too!</p>' + EMOTES.map(([clip, n, price], i) => {
+        const own = S.emotes.includes(i);
+        return `<div class="row"><div class="rowIcon">${i ? '🕺' : '👋'}</div><div class="rowInfo"><b>${n}</b><span>${own ? 'Owned' : 'Animation'}</span></div>
+          ${own ? `<button class="btn green" data-act="emote" data-arg="${i}">▶ Play</button>` : `<button class="btn green" data-act="buyEmote" data-arg="${i}" ${S.money >= price ? '' : 'disabled'}>${U.money(price)}</button>`}</div>`;
+      }).join('');
+    }
     if (this.tab === 'boosts') {
       return SHOP.boosts.map(b => {
         const price = boostPrice(b, best), left = (S.boosts[b.id] - Date.now()) / 1000;
@@ -213,6 +238,8 @@ const UI = {
     }
     return '';
   },
+
+  render_emotes() { const t = this.tab; this.tab = 'emotes'; const h = this.render_shop(); this.tab = t; return h; },
 
   /* ---------- Pet slots (opened from the PET SLOTS sign by the plots) ---------- */
   render_slots() {
@@ -373,6 +400,27 @@ const UI = {
       case 'padBuy': Game.buyPad(+arg); break;
       case 'rebirth': Game.rebirth(); return;
       case 'adm': if (Admin.on()) Admin.action(arg); return;
+      case 'buyCloth': {
+        const c = CLOTHES[+arg]; if (!c || S.clothes.includes(+arg) || !Game.spend(c[3])) return;
+        S.clothes.push(+arg); S.outfit[c[2]] = +arg; Game.char.setOutfit(S.outfit); Net.sendInfo();
+        Sound.play('buy'); this.toast(`👕 You bought the ${c[1]}!`, '#5fe06a'); break;
+      }
+      case 'wear': { const c = CLOTHES[+arg]; if (!c || !S.clothes.includes(+arg)) return; S.outfit[c[2]] = +arg; Game.char.setOutfit(S.outfit); Net.sendInfo(); break; }
+      case 'unwear': if (CLOTH_SLOTS.includes(arg)) { S.outfit[arg] = -1; Game.char.setOutfit(S.outfit); Net.sendInfo(); } break;
+      case 'buyEmote': {
+        const e = EMOTES[+arg]; if (!e || S.emotes.includes(+arg) || !Game.spend(e[2])) return;
+        S.emotes.push(+arg); Sound.play('buy'); this.toast(`💃 You unlocked the ${e[1]} emote!`, '#5fe06a'); break;
+      }
+      case 'emote': this.close(); Game.emote(+arg); return;
+      case 'tReq': Trade.request(+arg); return;
+      case 'tAcc': Trade.answer(+arg, true); return;
+      case 'tDeny': Trade.answer(+arg, false); return;
+      case 'tPick': Trade.toggle(arg); return;
+      case 'tReady': Trade.ready(); return;
+      case 'tCancel': Trade.cancel(); return;
+      case 'kick': Owner.kick(+arg); return;
+      case 'lkShout': Owner.shout(arg); return;
+      case 'lkShoutCustom': Owner.shout(($('lkText') || {}).value); return;
     }
     Game.save();
     this.render();

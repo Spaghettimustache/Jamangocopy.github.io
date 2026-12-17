@@ -93,6 +93,9 @@ const Input = {
     if (Game.mode === 'pushup' && (k === ' ' || k === 'enter')) { Game.pushInput(true, true); return; }
     if (k === 'e') Game.interact();
     if (k === 'q') Game.tryDrop();
+    if (k === 't' || k === '/') { e.preventDefault(); Chat.focus(); return; }
+    if (k === 'h' && !Drop.active) { UI.show('emotes'); return; }
+    if (k === 'y' && !Drop.active) { UI.show('trade'); return; }
     const keysMenu = { p: 'pets', g: 'gardens', b: 'shop', u: 'upgrades', l: 'leaderboard', x: 'dex' };
     if (keysMenu[k] && !Drop.active) UI.show(keysMenu[k]);
   },
@@ -126,8 +129,9 @@ const Game = {
     World.setQuality(S.settings.quality, S.settings.shadows);
     this.char = new Character(this.scene);
     this.char.setChain(S.chainOwned && S.chainOn);
+    this.char.useAvatar(S.outfit);
     FX.init(this.scene);
-    Drop.init(); UI.init(); Input.init(canvas);
+    Drop.init(); UI.init(); Chat.init(); Input.init(canvas);
     S.gardens.forEach(i => World.setUnlocked(i, true));
     GARDENS.forEach((G, i) => World.setPad(i, S.pads[i] || 0));
     this.unlockStyles(true);
@@ -252,8 +256,8 @@ const Game = {
   },
 
   /* ---------- pets ---------- */
-  awardPet(id, v = 0) {
-    S.hatches++;
+  awardPet(id, v = 0, traded = false) {
+    if (!traded) S.hatches++;
     const isNew = !S.discovered[id];
     S.discovered[id] = (S.discovered[id] || 0) + 1;
     const p = PETS[id], R = RARITIES[p.r];
@@ -528,6 +532,10 @@ const Game = {
     if (!on) { this.cam.focus = null; const q = UI.queued || []; UI.queued = []; q.forEach(([m, c], i) => setTimeout(() => UI.toast(m, c), i * 350)); }
   },
   camFocus(target, yaw, dist) { this.cam.focus = { target, yaw, dist }; },
+  emote(i) {
+    if (this.mode !== 'walk' || Drop.active || !S.emotes.includes(i) || !EMOTES[i]) return;
+    if (!this.char.playEmote(EMOTES[i][0])) UI.toast('Your avatar is still loading…');
+  },
   // swing the camera to your front for a moment (used when you put the S chain on)
   showOff(secs = 3.5) {
     if (this.mode !== 'walk' || Drop.active) return;
@@ -583,7 +591,8 @@ const Game = {
     this.char.root.position.copy(P.pos);
     this.char.root.rotation.y = P.yaw;
     this.char.poseLocomotion(dt, sp, P.grounded, P.vy, t);
-    this.netPose = { m: 0 };
+    const em = this.char.av && this.char.av.emote;
+    this.netPose = em ? { m: 3, ex: EMOTES.findIndex(e => e[0] === em) } : { m: 0 };
   },
 
   updateCamera(dt) {
@@ -685,6 +694,10 @@ const Game = {
     this.saveTimer += dt; if (this.saveTimer > CONFIG.AUTOSAVE_SECONDS) { this.saveTimer = 0; this.save(); if (UI.open === 'shop' || UI.open === 'gardens' || UI.open === 'pad') UI.refresh(); }
     this.boardTimer += dt; if (this.boardTimer > 15) { this.boardTimer = 0; this.updateBoard(); }
 
+    // copy the (hidden) procedural rig's pose onto the avatars
+    this.char.syncAvatar(dt);
+    Chat.update(dt);
+    Net.others.forEach(o => { if (o.char.root.visible) o.char.syncAvatar(dt); });
     if (Drop.dig) Drop.dig.render(World.renderer); // underground dive
     else World.renderer.render(this.scene, this.camera);
   },

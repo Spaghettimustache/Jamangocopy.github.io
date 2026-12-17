@@ -37,10 +37,12 @@ const Net = {
     ws.onmessage = e => { if (!S) return; let m; try { m = JSON.parse(e.data); } catch (err) { return; } this.onMessage(m); };
     ws.onclose = () => {
       clearTimeout(timeout);
+      if (this.kicked) { this.ws = null; this.online = false; this.clearOthers(); this.setChip(); return; }
       if (!S) return;                               // the page is reloading (reset / loaded a save)
       const was = this.online;
       this.ws = null; this.online = false; this.connecting = false;
       this.clearOthers(); this.refreshPlots(); this.setChip();
+      if (Trade.state) { Trade.state = null; Trade.offer = []; if (UI.open === 'trade') UI.refresh(); }
       if (was && !this.hopping) UI.toast('⚠️ Lost connection to the server. Reconnecting…', '#ff6b6b');
       if (this.hopping) { this.hopping = false; this.connect(); } else this.retry();
     };
@@ -58,7 +60,7 @@ const Net = {
   info() {
     if (!S) return {};
     const pets = S.equipped.slice(0, 3).map(u => { const p = S.pets.find(x => x.u === u); return p ? p.p + 1000 * (p.v || 0) : -1; }).filter(x => x >= 0);
-    return { name: S.name, str: Game.strength(), pets, ex: S.exercise, chain: !!S.chainOn, owner: Admin.on() };
+    return { name: S.name, str: Game.strength(), pets, ex: S.exercise, chain: !!S.chainOn, owner: Admin.on(), fit: Avatar.pack(S.outfit) };
   },
   sendInfo() {
     const i = this.info(), key = JSON.stringify(i);
@@ -85,7 +87,7 @@ const Net = {
       }
       case 'join': this.addOther(m.p); this.refreshPlots(); this.setChip(); UI.toast(`👋 <b>${U.esc(m.p.name)}</b> joined the server`); break;
       case 'leave': { const o = this.others.get(m.id); if (o) { UI.toast(`👋 ${U.esc(o.name)} left`); this.removeOther(o); } this.refreshPlots(); this.setChip(); if (UI.open === 'admin') UI.refresh(); break; }
-      case 'info': { const o = this.others.get(m.id); if (o) { Object.assign(o, { name: m.name, str: m.str, ex: m.ex }); o.char.setChain(m.chain); this.drawTag(o); this.setPets(o, m.pets || []); this.refreshPlots(); if (UI.open === 'admin') UI.refresh(); } break; }
+      case 'info': { const o = this.others.get(m.id); if (o) { Object.assign(o, { name: m.name, str: m.str, ex: m.ex }); o.char.setChain(m.chain); o.char.setOutfit(Avatar.unpack(m.fit)); this.drawTag(o); this.setPets(o, m.pets || []); this.refreshPlots(); if (UI.open === 'admin') UI.refresh(); } break; }
       case 'hatch': {
         const o = this.others.get(m.id), id = m.pet % 1000, v = Math.floor(m.pet / 1000), p = PETS[id]; if (!o || !p || !VARIANTS[v]) break;
         const R = RARITIES[p.r], col = R.color === 'rainbow' ? '#ff7af6' : R.color;
@@ -93,6 +95,13 @@ const Net = {
         break;
       }
       case 'gift': Admin.receive(m.g, String(m.from || 'Owner')); break;
+      case 'chat': Chat.receive(m); break;
+      case 'shout': Owner.showShout(String(m.from || 'Owner'), String(m.m || 'LK')); break;
+      case 'kicked': Owner.kicked(String(m.by || 'The owner')); break;
+      case 'treq': Trade.onRequest(m); break;
+      case 'tstate': Trade.onState(m); break;
+      case 'tdone': Trade.onDone(m); break;
+      case 'tend': Trade.onEnd(m); break;
       case 'snap': {
         const now = performance.now();
         m.p.forEach(a => {
@@ -116,6 +125,7 @@ const Net = {
     const o = { id: p.id, slot: p.slot, name: p.name, str: p.str, ex: p.ex || 0, char, tag, buf: [], pets: [], petIds: [], yaw: 0 };
     this.others.set(p.id, o);
     char.setChain(p.chain);
+    char.useAvatar(Avatar.unpack(p.fit));
     this.drawTag(o); this.setPets(o, p.pets || []);
     if (UI.open === 'admin') UI.refresh();
   },
@@ -128,6 +138,7 @@ const Net = {
     o.pets = ids.map(n => { const g = PetFactory.create(n % 1000, 0.75, Math.floor(n / 1000)); Game.scene.add(g); return g; });
   },
   removeOther(o) {
+    o.char.disposed = true;
     Game.scene.remove(o.char.root); Game.scene.remove(o.tag);
     o.pets.forEach(g => Game.scene.remove(g));
     o.tag.material.map.dispose(); o.tag.material.dispose();
@@ -158,7 +169,7 @@ const Net = {
       const P = Game.player, np = Game.netPose || { m: 0 }, r = Game.char.root;
       const m = Drop.active ? 2 : np.m;
       const pos = m === 1 ? r.position : P.pos, yaw = m === 1 ? r.rotation.y : P.yaw;
-      this.send({ t: 's', s: [+pos.x.toFixed(2), +pos.y.toFixed(2), +pos.z.toFixed(2), +yaw.toFixed(3), +P.speed.toFixed(2), (P.grounded ? 1 : 0) | (m << 1), S.exercise, +(np.ph || 0).toFixed(3)] });
+      this.send({ t: 's', s: [+pos.x.toFixed(2), +pos.y.toFixed(2), +pos.z.toFixed(2), +yaw.toFixed(3), +P.speed.toFixed(2), (P.grounded ? 1 : 0) | (m << 1), m === 3 ? np.ex : S.exercise, +(np.ph || 0).toFixed(3)] });
       if ((this.infoT = (this.infoT || 0) - 0.1) <= 0) { this.infoT = 2; this.sendInfo(); }
     }
     if (!this.others.size) return;
@@ -177,7 +188,8 @@ const Net = {
       ch.root.position.set(x, y, z); ch.root.rotation.y = yaw;
       if (!far) {
         if (mode === 1) ch.posePushup(EXERCISES[c.ex] ? EXERCISES[c.ex].pose : 'standard', c.ph, t, 0);
-        else ch.poseLocomotion(dt, U.lerp(a.sp, c.sp, k), !!(c.fl & 1), (c.y - a.y) / Math.max(0.05, (c.t - a.t) / 1000), t);
+        if (mode === 3 && EMOTES[c.ex]) ch.playEmote(EMOTES[c.ex][0]); else if (ch.av && ch.av.emote) ch.stopEmote();
+        if (mode !== 1) ch.poseLocomotion(dt, U.lerp(a.sp, c.sp, k), !!(c.fl & 1), (c.y - a.y) / Math.max(0.05, (c.t - a.t) / 1000), t);
       }
       o.tag.position.set(x, y + (mode === 1 ? 2.4 : 3.6), z);
       // their pets trot behind them

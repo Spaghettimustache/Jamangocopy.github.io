@@ -6,6 +6,10 @@
 //   client -> {t:'s', s:[x,y,z,yaw,speed,flags,ex,phase]}  (10x per second)
 //   client -> {t:'info', name, str, pets, ex, chain, owner}  /  {t:'hatch', pet}
 //   client -> {t:'gift', to, g}  (owner panel only)  ->  target gets {t:'gift', from, g}
+//   client -> {t:'chat', m}                       ->  room gets {t:'chat', id, name, m}
+//   client -> {t:'kick', to} / {t:'shout', m}     (owner only) -> target gets {t:'kicked'} / everyone gets {t:'shout', from, m}
+//   trading:  {t:'treq', to} -> {t:'treq', from, name};  {t:'tacc', from} / {t:'tdeny', from}
+//             {t:'toffer', pets:[n..]}, {t:'tready', on}, {t:'tcancel'}  ->  {t:'tstate', ...}, {t:'tdone', give, get}, {t:'tend', why}
 //   pet numbers are id + 1000 * variant (0 normal, 1 gold, 2 diamond)
 //   server -> {t:'snap', p:[[id,...state]]} (10x per second), {t:'join'|'leave'|'info'|'hatch', ...}
 // Leaderboard:  POST /scores {name,level,money,pets,xp}   GET /scores?cat=level|money|pets|xp
@@ -150,7 +154,22 @@ function pickRoom(want) {
   rooms.set(room.id, room);
   return room;
 }
-const pub = p => ({ id: p.id, slot: p.slot, name: p.name, str: p.str, pets: p.pets, ex: p.ex, chain: p.chain, owner: p.owner, x: p.s[0], z: p.s[2] });
+const pub = p => ({ id: p.id, slot: p.slot, name: p.name, str: p.str, pets: p.pets, ex: p.ex, chain: p.chain, owner: p.owner, fit: p.fit, x: p.s[0], z: p.s[2] });
+const sendTo = (p, msg) => p.sock.send(JSON.stringify(msg));
+const byId = id => { for (const c of clients) if (c.id === id && c.room) return c; return null; };
+// chat: strip markup / control characters and mask a few rude words
+const BAD = /\b(fuck\w*|shit\w*|bitch\w*|cunt\w*|nigg\w*|fag\w*|retard\w*|whore\w*|slut\w*|dick\w*|pussy\w*|asshole\w*)\b/gi;
+const chatText = (s, n = 120) => String(s || '').replace(/[<>\u0000-\u001f\u007f]/g, '').replace(BAD, w => '#'.repeat(w.length)).trim().slice(0, n);
+
+/* ---- trades: two players, each offers up to 8 pets; both press ready -> swap ---- */
+function tradeState(tr) {
+  for (const [me, them, mk, tk] of [[tr.a, tr.b, 'a', 'b'], [tr.b, tr.a, 'b', 'a']])
+    sendTo(me, { t: 'tstate', with: them.id, name: them.name, mine: tr.offer[mk], theirs: tr.offer[tk], myReady: tr.ready[mk], theirReady: tr.ready[tk] });
+}
+function endTrade(tr, why) {
+  if (!tr || tr.over) return; tr.over = true;
+  for (const p of [tr.a, tr.b]) { if (p.trade === tr) p.trade = null; if (p.sock.open) sendTo(p, { t: 'tend', why }); }
+}
 const PET_MAX = 3000;
 const okPet = x => Number.isInteger(x) && x >= 0 && x < PET_MAX;
 const broadcast = (room, msg, except) => { const txt = JSON.stringify(msg); for (const p of room.players.values()) if (p !== except) p.sock.send(txt); };
@@ -179,9 +198,52 @@ function onConnect(sock, ip) {
       if (v.every(Number.isFinite)) { me.s = v; me.s[5] = v[5] & 7; me.s[6] = Math.max(0, Math.min(99, v[6] | 0)); }
     } else if (m.t === 'info') {
       Object.assign(me, readInfo(m));
-      broadcast(me.room, { t: 'info', id: me.id, name: me.name, str: me.str, pets: me.pets, ex: me.ex, chain: me.chain, owner: me.owner }, me);
+      broadcast(me.room, { t: 'info', id: me.id, name: me.name, str: me.str, pets: me.pets, ex: me.ex, chain: me.chain, owner: me.owner, fit: me.fit }, me);
     } else if (m.t === 'hatch' && okPet(m.pet)) {
       if ((me.hatchT || 0) < Date.now() - 2000) { me.hatchT = Date.now(); broadcast(me.room, { t: 'hatch', id: me.id, pet: m.pet }, me); }
+    } else if (m.t === 'chat') {
+      const now = Date.now(), txt = chatText(m.m);
+      if (!txt || now - (me.chatT || 0) < 900) return;
+      me.chatT = now;
+      broadcast(me.room, { t: 'chat', id: me.id, name: me.name, m: txt, owner: !!me.owner }, me);
+    } else if (m.t === 'kick' && me.owner && Number.isInteger(m.to)) {
+      const c = m.to === me.id ? me : byId(m.to);
+      if (c) { sendTo(c, { t: 'kicked', by: me.name }); setTimeout(() => c.sock.close(), 400); }
+    } else if (m.t === 'shout' && me.owner) {
+      const now = Date.now(); if (now - (me.shoutT || 0) < 1500) return; me.shoutT = now;
+      const txt = chatText(m.m, 40) || 'LK';
+      const out = JSON.stringify({ t: 'shout', from: me.name, m: txt });
+      for (const c of clients) if (c.room) c.sock.send(out);
+    } else if (m.t === 'treq' && Number.isInteger(m.to) && m.to !== me.id) {
+      const c = me.room.players.get(m.to);
+      if (!c || me.trade || Date.now() - (me.treqT || 0) < 2000) return;
+      me.treqT = Date.now(); me.treqTo = c.id;
+      if (c.trade) return sendTo(me, { t: 'tend', why: `${c.name} is already trading` });
+      sendTo(c, { t: 'treq', from: me.id, name: me.name });
+    } else if ((m.t === 'tacc' || m.t === 'tdeny') && Number.isInteger(m.from)) {
+      const c = me.room.players.get(m.from);
+      if (!c || c.treqTo !== me.id) return;
+      c.treqTo = null;
+      if (m.t === 'tdeny') return sendTo(c, { t: 'tend', why: `${me.name} said no` });
+      if (c.trade || me.trade) return;
+      const tr = { a: c, b: me, offer: { a: [], b: [] }, ready: { a: false, b: false } };
+      c.trade = me.trade = tr;
+      tradeState(tr);
+    } else if (m.t === 'toffer' && me.trade && Array.isArray(m.pets)) {
+      const tr = me.trade, k = tr.a === me ? 'a' : 'b';
+      tr.offer[k] = m.pets.filter(okPet).slice(0, 8);
+      tr.ready.a = tr.ready.b = false;                            // any change un-readies both sides
+      tradeState(tr);
+    } else if (m.t === 'tready' && me.trade) {
+      const tr = me.trade, k = tr.a === me ? 'a' : 'b';
+      tr.ready[k] = !!m.on;
+      if (tr.ready.a && tr.ready.b && (tr.offer.a.length || tr.offer.b.length)) {
+        tr.over = true; tr.a.trade = tr.b.trade = null;
+        sendTo(tr.a, { t: 'tdone', give: tr.offer.a, get: tr.offer.b, name: tr.b.name });
+        sendTo(tr.b, { t: 'tdone', give: tr.offer.b, get: tr.offer.a, name: tr.a.name });
+      } else tradeState(tr);
+    } else if (m.t === 'tcancel' && me.trade) {
+      endTrade(me.trade, `${me.name} cancelled the trade`);
     } else if (m.t === 'gift' && me.owner && Number.isInteger(m.to) && m.g && typeof m.g === 'object') {
       // owner panel gifts: relayed to one player (any server). Small objects only.
       const g = m.g, txt = JSON.stringify(g);
@@ -191,6 +253,7 @@ function onConnect(sock, ip) {
   };
   sock.onclose = () => {
     clients.delete(me);
+    if (me.trade) endTrade(me.trade, `${me.name} left`);
     const room = me.room; if (!room) return;
     room.players.delete(me.id);
     broadcast(room, { t: 'leave', id: me.id });
@@ -200,6 +263,7 @@ function onConnect(sock, ip) {
 function readInfo(m) {
   return { name: clean(m.name), str: num(m.str, 1e9), ex: Math.max(0, Math.min(99, m.ex | 0)),
     chain: !!m.chain, owner: !!m.owner,
+    fit: Array.isArray(m.fit) ? m.fit.slice(0, 8).map(x => Math.max(-1, Math.min(63, x | 0))) : null,
     pets: Array.isArray(m.pets) ? m.pets.filter(okPet).slice(0, 3) : [] };
 }
 

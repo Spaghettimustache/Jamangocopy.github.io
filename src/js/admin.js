@@ -42,7 +42,7 @@ const Admin = {
     }
     this.refreshButton();
   },
-  refreshButton() { const b = $('btnAdmin'); if (b) b.style.display = this.on() && !this.hidden ? '' : 'none'; },
+  refreshButton() { ['btnAdmin', 'btnLk'].forEach(id => { const b = $(id); if (b) b.style.display = this.on() && !this.hidden ? '' : 'none'; }); },
   toggleHidden() {
     if (!this.on()) return false;
     this.hidden = !this.hidden; this.refreshButton();

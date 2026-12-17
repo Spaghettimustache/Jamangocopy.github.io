@@ -589,7 +589,7 @@ function rollPet(gardenIndex, luck) {
   for (const id of pool) {
     const p = PETS[id];
     if (p.r === 0) continue;
-    const chance = Math.min(0.92, luck / p.odds);
+    const chance = Math.min(0.6, luck / p.odds);              // even huge luck is never a sure thing
     if (Math.random() < chance) return id;
   }
   return pool[pool.length - 1];

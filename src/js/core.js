@@ -130,6 +130,8 @@ const Save = {
       createdAt: Date.now(), lastSave: Date.now(), tutorial: 0,
       pos: null, ownerUsed: false,
       chainOwned: false, chainOn: false,        // custom S chain (from the owner panel)
+      outfit: { shirt: 0, pants: 5, shoes: 9, hair: 11, head: -1, face: -1, neck: -1, back: -1 },
+      clothes: [0, 5, 9, 11], emotes: [0],      // owned clothing item indices / emote indices (see avatar.js)
       nextThrow: null, luckGift: null,           // gifts from the owner: forced next hatch, luck for the next throws
     };
   },

@@ -120,6 +120,55 @@ const World = {
     st.padTop.material.emissive.setHex(P.glow ? P.top : 0); st.padTop.material.emissiveIntensity = P.glow ? 0.25 : 0;
     st.padRim.visible = P.glow; st.padRim.material.color.setHex(P.base); st.padRim.material.emissive.setHex(P.base);
     this.drawSprite(st.label, [{ t: '💪 ' + P.n.toUpperCase(), c: '#ffe14d' }, { t: `+${U.num(Math.round(P.xp * GARDENS[gi].xpMult))} XP per rep`, size: 38, c: '#7ff6ff' }]);
+
+    // every tier has its own pattern on top (planks, scales, stars, circuits…)
+    if (!st.padDeco) {
+      st.padDeco = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 5.4), new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.45, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      st.padDeco.rotation.x = -Math.PI / 2; st.padDeco.position.y = 0.343; st.padDeco.receiveShadow = true; st.group.add(st.padDeco);
+    }
+    const tex = this.padTexture(tier), m = st.padDeco.material;
+    m.map = tex; m.emissiveMap = tex; m.emissive.setHex(P.glow ? 0xffffff : 0); m.emissiveIntensity = P.glow ? 0.35 + Math.min(0.5, tier * 0.01) : 0; m.needsUpdate = true;
+  },
+  padTexCache: {},
+  padTexture(tier) {
+    if (this.padTexCache[tier]) return this.padTexCache[tier];
+    const P = PADS[tier], W = 256, H = 384, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d'), hex = n => '#' + n.toString(16).padStart(6, '0');
+    const base = hex(P.base), light = 'rgba(255,255,255,0.55)', dark = 'rgba(0,0,0,0.28)';
+    let seed = tier * 977 + 13; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const n = P.n.toLowerCase();
+    const kind = /wood|deck/.test(n) ? 'planks' : /stone|slab|titanium|iron|lunar/.test(n) ? 'plates' : /lava|magma|meteor|solar|supernova|phoenix/.test(n) ? 'veins'
+      : /galaxy|cosmic|nebula|universe|void|starlight|black hole|comet/.test(n) ? 'stars' : /thunder/.test(n) ? 'bolts' : /frost/.test(n) ? 'snow'
+      : /dragon|scale/.test(n) ? 'scales' : /quantum|plasma|neon|omega/.test(n) ? 'circuit' : /diamond|crystal|prism|platinum/.test(n) ? 'diamonds'
+      : /emerald|ruby|sapphire|jade|amethyst/.test(n) ? 'hex' : /aurora|rainbow|infinity|celestial|eternal/.test(n) ? 'waves' : /godly|mythic|ultimate|gold|bronze|silver/.test(n) ? 'crown'
+      : ['stripes', 'dots', 'grid', 'checker'][tier % 4];
+    x.lineCap = 'round'; x.lineJoin = 'round';
+    const border = () => { x.strokeStyle = base; x.lineWidth = 10; x.strokeRect(8, 8, W - 16, H - 16); x.strokeStyle = light; x.lineWidth = 3; x.strokeRect(18, 18, W - 36, H - 36); };
+    switch (kind) {
+      case 'planks': for (let i = 0; i < 6; i++) { x.fillStyle = i % 2 ? dark : 'rgba(255,255,255,0.08)'; x.fillRect(0, i * 64, W, 64); x.fillStyle = dark; x.fillRect(0, i * 64, W, 4); for (let k = 0; k < 3; k++) { x.strokeStyle = 'rgba(0,0,0,0.18)'; x.lineWidth = 2; x.beginPath(); const yy = i * 64 + 14 + k * 16; x.moveTo(0, yy); for (let xx = 0; xx <= W; xx += 32) x.lineTo(xx, yy + Math.sin(xx * 0.05 + i + k) * 3); x.stroke(); } x.fillRect(((i * 97) % 200) + 20, i * 64, 4, 64); } break;
+      case 'plates': for (let r = 0; r < 4; r++) for (let q = 0; q < 3; q++) { x.strokeStyle = dark; x.lineWidth = 5; x.strokeRect(q * 86 + 4, r * 96 + 4, 78, 88); x.fillStyle = light; [[12, 12], [74, 12], [12, 84], [74, 84]].forEach(([a, b]) => { x.beginPath(); x.arc(q * 86 + a, r * 96 + b, 4, 0, 7); x.fill(); }); } break;
+      case 'veins': for (let i = 0; i < 14; i++) { x.strokeStyle = i % 3 ? 'rgba(255,180,40,0.75)' : 'rgba(255,240,120,0.9)'; x.lineWidth = 3 + rnd() * 5; x.beginPath(); let px = rnd() * W, py = rnd() * H; x.moveTo(px, py); for (let k = 0; k < 6; k++) { px += (rnd() - 0.5) * 90; py += (rnd() - 0.5) * 90; x.lineTo(px, py); } x.stroke(); } break;
+      case 'stars': { const g = x.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, 220); g.addColorStop(0, 'rgba(255,120,255,0.35)'); g.addColorStop(1, 'rgba(0,0,30,0.35)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+        for (let i = 0; i < 90; i++) { const r = rnd() < 0.1 ? 3.5 : 1 + rnd() * 1.5; x.fillStyle = `rgba(255,255,255,${0.5 + rnd() * 0.5})`; x.beginPath(); x.arc(rnd() * W, rnd() * H, r, 0, 7); x.fill(); }
+        for (let i = 0; i < 5; i++) { const cx = rnd() * W, cy = rnd() * H, s = 10 + rnd() * 8; x.fillStyle = '#fff'; x.beginPath(); for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2, rr = k % 2 ? s * 0.3 : s; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } x.fill(); } break; }
+      case 'bolts': for (let i = 0; i < 7; i++) { const bx = 20 + (i % 3) * 80 + rnd() * 30, by = Math.floor(i / 3) * 130 + 20; x.fillStyle = 'rgba(255,240,90,0.95)'; x.strokeStyle = base; x.lineWidth = 3; x.beginPath(); [[30, 0], [5, 50], [25, 50], [10, 100], [55, 38], [32, 38], [50, 0]].forEach(([a, b], k) => x[k ? 'lineTo' : 'moveTo'](bx + a, by + b)); x.closePath(); x.fill(); x.stroke(); } break;
+      case 'snow': for (let i = 0; i < 14; i++) { const cx = rnd() * W, cy = rnd() * H, s = 10 + rnd() * 16; x.strokeStyle = 'rgba(255,255,255,0.9)'; x.lineWidth = 3; for (let k = 0; k < 3; k++) { const a = k * Math.PI / 3; x.beginPath(); x.moveTo(cx - Math.cos(a) * s, cy - Math.sin(a) * s); x.lineTo(cx + Math.cos(a) * s, cy + Math.sin(a) * s); x.stroke(); } } break;
+      case 'scales': for (let r = 0; r < 14; r++) for (let q = -1; q < 7; q++) { const cx = q * 40 + (r % 2) * 20, cy = r * 28; x.fillStyle = r % 2 ? 'rgba(0,0,0,0.18)' : 'rgba(255,255,255,0.1)'; x.strokeStyle = base; x.lineWidth = 3; x.beginPath(); x.arc(cx, cy, 22, 0, Math.PI); x.fill(); x.stroke(); } break;
+      case 'circuit': x.strokeStyle = 'rgba(255,255,255,0.8)'; x.lineWidth = 3; for (let i = 0; i < 22; i++) { let px = Math.round(rnd() * 8) * 32, py = Math.round(rnd() * 12) * 32; x.beginPath(); x.moveTo(px, py); for (let k = 0; k < 4; k++) { if (rnd() < 0.5) px += (rnd() < 0.5 ? -1 : 1) * 32; else py += (rnd() < 0.5 ? -1 : 1) * 32; x.lineTo(px, py); } x.stroke(); x.fillStyle = base; x.beginPath(); x.arc(px, py, 6, 0, 7); x.fill(); x.stroke(); } break;
+      case 'diamonds': for (let r = 0; r < 9; r++) for (let q = 0; q < 6; q++) { const cx = q * 52 + (r % 2) * 26, cy = r * 46; x.fillStyle = (q + r) % 3 ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.12)'; x.strokeStyle = base; x.lineWidth = 2; x.beginPath(); x.moveTo(cx, cy - 22); x.lineTo(cx + 22, cy); x.lineTo(cx, cy + 22); x.lineTo(cx - 22, cy); x.closePath(); x.fill(); x.stroke(); } break;
+      case 'hex': for (let r = 0; r < 12; r++) for (let q = 0; q < 7; q++) { const cx = q * 44 + (r % 2) * 22, cy = r * 36; x.fillStyle = (q * 7 + r * 3) % 4 ? 'rgba(255,255,255,0.15)' : 'rgba(255,255,255,0.4)'; x.strokeStyle = base; x.lineWidth = 3; x.beginPath(); for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + Math.PI / 6; x.lineTo(cx + Math.cos(a) * 22, cy + Math.sin(a) * 22); } x.closePath(); x.fill(); x.stroke(); } break;
+      case 'waves': for (let i = 0; i < 9; i++) { x.strokeStyle = `hsla(${i * 40},90%,70%,0.75)`; x.lineWidth = 10; x.beginPath(); for (let xx = -10; xx <= W + 10; xx += 8) x.lineTo(xx, 24 + i * 42 + Math.sin(xx * 0.04 + i) * 12); x.stroke(); } break;
+      case 'crown': { x.fillStyle = 'rgba(255,255,255,0.12)'; for (let i = -H; i < W; i += 36) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i + 18, 0); x.lineTo(i + 18 + H, H); x.lineTo(i + H, H); x.fill(); }
+        x.fillStyle = 'rgba(255,230,120,0.95)'; x.strokeStyle = base; x.lineWidth = 4; x.beginPath(); const cx = W / 2, cy = H / 2 + 30;
+        [[-60, 30], [-60, -30], [-30, 0], [0, -50], [30, 0], [60, -30], [60, 30]].forEach(([a, b], k) => x[k ? 'lineTo' : 'moveTo'](cx + a, cy + b)); x.closePath(); x.fill(); x.stroke(); break; }
+      case 'stripes': for (let i = 0; i < 12; i++) { x.fillStyle = i % 2 ? dark : 'rgba(255,255,255,0.12)'; x.fillRect(0, i * 32, W, 32); } break;
+      case 'dots': for (let r = 0; r < 12; r++) for (let q = 0; q < 8; q++) { x.fillStyle = (r + q) % 2 ? light : dark; x.beginPath(); x.arc(q * 32 + 16 + (r % 2) * 8, r * 32 + 16, 7, 0, 7); x.fill(); } break;
+      case 'grid': x.strokeStyle = light; x.lineWidth = 3; for (let i = 0; i <= W; i += 32) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, H); x.stroke(); } for (let i = 0; i <= H; i += 32) { x.beginPath(); x.moveTo(0, i); x.lineTo(W, i); x.stroke(); } break;
+      default: for (let r = 0; r < 12; r++) for (let q = 0; q < 8; q++) if ((r + q) % 2) { x.fillStyle = dark; x.fillRect(q * 32, r * 32, 32, 32); }
+    }
+    border();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return (this.padTexCache[tier] = t);
   },
   // state: 'buy' (can afford), 'poor', 'max'
   setPadButton(gi, tier, state) {

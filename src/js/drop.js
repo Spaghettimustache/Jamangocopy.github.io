@@ -339,7 +339,7 @@ const Drop = {
       if (this.meterPos < 0) { this.meterPos = 0; this.meterDir = 1; Sound.play('meter'); }
       this.el.marker.style.left = (this.meterPos * 100) + '%';
       C.poseHold(t, 1);
-      this.egg.position.set(P.pos.x, 3.4 + Math.sin(t * 4) * 0.05, P.pos.z);
+      this.egg.position.set(P.pos.x, (C.av ? 3.05 : 3.4) + Math.sin(t * 4) * 0.05, P.pos.z);
       this.egg.rotation.y = P.yaw;
     } else if (this.phase === 'throw') {
       const tt = this.t, REL = 0.36, LAND = 1.18, G = GARDENS[this.g];
@@ -387,7 +387,10 @@ const Drop = {
       this.egg.position.y = 0.3 + Math.abs(Math.sin(k * 7)) * 0.15 * Math.min(1, k);
       if (this.popUp && k < 0.45) { const p = k / 0.45; this.egg.position.y = -1.2 + 2.6 * Math.sin(p * Math.PI * 0.5) - (p > 0.7 ? (p - 0.7) * 3.7 : 0); this.egg.rotation.y += dt * 12 * (1 - p); }
       if (Math.floor(k * 3) !== this.lastCrack) { this.lastCrack = Math.floor(k * 3); Sound.play('crack'); FX.burst(this.egg.position.clone().setY(1.2), [0xffffff, GARDENS[this.g].accent], 4, 3, 0.12, 0.6); }
-      if (k > 1.9) this.burst();
+      if (k > 1.9) this.startReel();
+    } else if (this.phase === 'reel') {
+      this.egg.rotation.z = Math.sin(this.t * 30) * 0.12;
+      this.updateReel(dt);
     } else if (this.phase === 'reveal') {
       const k = Math.min(1, this.t / 0.5);
       const s = (1 - Math.pow(1 - k, 3)) * 1.7 + Math.sin(this.t * 8) * 0.02 * k;
@@ -420,8 +423,8 @@ const Drop = {
     this.lastLayer = 0;
     Sound.play('whoosh');
   },
-  // throws give a LOT of luck: every metre of depth adds 8x (rarity odds are scaled up to match)
-  currentLuck() { return (1 + this.depth * 8) * this.gifts * Game.luckMultiplier(); },
+  // throws give luck: every metre of depth adds 3x (rare pets are VERY rare, so it still takes many throws)
+  currentLuck() { return (1 + this.depth * 3) * this.gifts * Game.luckMultiplier(); },
   spawnGift() {
     const b = document.createElement('button');
     b.className = 'gift'; b.innerHTML = '🎁<span>2X LUCK</span>';
@@ -466,9 +469,62 @@ const Drop = {
   },
 
 
+  /* ----- RNG reel: pitch-black pets shuffle past, slow down and land on what you hatched ----- */
+  startReel() {
+    this.phase = 'reel'; this.t = 0;
+    const roll = this.rolled = Admin.roll(this.g, this.luck);
+    const pool = GARDENS[this.g].pets, N = 46, WIN = 40;
+    // mostly common-ish pets with the odd rare one flashing past for suspense
+    const pickFake = () => {
+      const x = Math.random();
+      const want = x < 0.45 ? 0 : x < 0.7 ? 1 : x < 0.84 ? 2 : x < 0.93 ? 3 : x < 0.97 ? 4 : 5 + Math.floor(Math.random() * 5);
+      let best = pool[0]; for (const id of pool) if (PETS[id].r <= want) best = PETS[id].r > PETS[best].r ? id : best;
+      const same = pool.filter(id => PETS[id].r === PETS[best].r);
+      return U.pick(same.length ? same : pool);
+    };
+    const ids = []; for (let i = 0; i < N; i++) ids.push(i === WIN ? roll.id : pickFake());
+    // a "near miss": something rarer right next to the winner
+    const rarer = pool.filter(id => PETS[id].r > PETS[roll.id].r);
+    if (rarer.length && Math.random() < 0.7) ids[WIN + (Math.random() < 0.5 ? 1 : -1)] = U.pick(rarer);
+    const strip = $('reelStrip');
+    strip.innerHTML = ids.map((id, i) => `<div class="reelCell${i === WIN ? ' win dark' : ''}"><img src="${PetFactory.thumb(id, i === WIN ? roll.v : 0)}" alt=""></div>`).join('');
+    strip.style.transform = 'translateX(0)';
+    $('reelResult').className = 'reelResult'; $('reelResult').innerHTML = '';
+    $('reelTitle').textContent = '🥚 HATCHING…';
+    $('hatchReel').classList.add('show');
+    const cell = strip.firstChild.getBoundingClientRect().width || 120, win = $('reelStrip').parentNode.getBoundingClientRect().width || 700;
+    this.reel = { cell, endX: WIN * cell + cell / 2 - win / 2 + (Math.random() - 0.5) * cell * 0.6, dur: 4.2, lastIdx: -1, done: false, hold: 0 };
+  },
+  updateReel(dt) {
+    const R = this.reel; if (!R) return;
+    if (!R.done) {
+      const k = Math.min(1, this.t / R.dur), e = 1 - Math.pow(1 - k, 4);        // fast, then crawling to a stop
+      const x = R.endX * e;
+      $('reelStrip').style.transform = `translateX(${-x}px)`;
+      const idx = Math.floor((x + R.cell * 0.5) / R.cell);
+      if (idx !== R.lastIdx) { R.lastIdx = idx; Sound.tone(900 + (idx % 2) * 120, 0.03, 'square', 0.05); }
+      if (k >= 1) {
+        R.done = true; R.at = this.t;
+        const id = this.rolled.id, v = this.rolled.v, pet = PETS[id], Rr = RARITIES[pet.r];
+        const winEl = $('reelStrip').querySelector('.win'); if (winEl) winEl.classList.remove('dark');
+        const col = Rr.color === 'rainbow' ? '#ff7af6' : Rr.color;
+        const odds = pet.odds * (v ? 1 / VARIANTS[v].chance : 1);
+        $('reelTitle').textContent = pet.r >= 5 || v ? '✨ WOW! ✨' : '🥚 YOU GOT…';
+        $('reelResult').innerHTML = `<div class="rn">${U.esc(petName({ p: id, v }))}</div><div class="rr" style="color:${col}">${v ? VARIANTS[v].icon + ' ' : ''}${Rr.name}</div><div class="ro">${U.odds(odds)}</div>`;
+        $('reelResult').className = 'reelResult show' + (Rr.color === 'rainbow' ? ' rainbow' : '');
+        Sound.play(pet.r >= 4 || v ? 'perfect' : 'coin');
+      }
+    } else if (this.t - R.at > 1.7) {
+      $('hatchReel').classList.remove('show');
+      this.reel = null;
+      this.burst();
+    }
+  },
+
   burst() {
     this.phase = 'reveal'; this.t = 0;
-    const roll = Admin.roll(this.g, this.luck), id = this.petId = roll.id, v = this.petV = roll.v;
+    const roll = this.rolled || Admin.roll(this.g, this.luck); this.rolled = null;
+    const id = this.petId = roll.id, v = this.petV = roll.v;
     Net.sendHatch(id, v);
     const pet = PETS[id], R = RARITIES[pet.r];
     Sound.play('hatch', pet.r);
@@ -510,6 +566,7 @@ const Drop = {
     if (this.crater) { Game.scene.remove(this.crater); this.crater = null; }
     if (this.dig) { this.dig.dispose(); this.dig = null; }
     this.land = null; this.el.fall.classList.remove('show');
+    this.reel = null; this.rolled = null; $('hatchReel').classList.remove('show');
     this.slammed = false; this.lastCrack = -1;
     this.active = false; this.phase = '';
     Game.setCinematic(false);
