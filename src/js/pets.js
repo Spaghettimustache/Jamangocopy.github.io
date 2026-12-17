@@ -365,9 +365,12 @@ const PetFactory = {
   },
 
   _mat: {},
-  material(id) {
+  material(id, v = 0) {
     const p = PETS[id];
     const rough = { blob: 0.22, fish: 0.32, golem: 0.85, fruit: 0.35, bug: 0.4 }[p.t] ?? 0.58;
+    // Gold / Diamond variants: tinted, shiny and softly self-lit
+    if (v === 1) return new THREE.MeshStandardMaterial({ color: 0xffc933, roughness: 0.25, metalness: 0.6, emissive: 0x6a4500, emissiveIntensity: 0.7 });
+    if (v === 2) return new THREE.MeshStandardMaterial({ color: 0xc9f6ff, roughness: 0.06, metalness: 0.2, emissive: 0x1d6f8f, emissiveIntensity: 0.6 });
     if (p.r >= 5) return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0.05, emissive: 0x000000 });
     const k = 'b' + id;
     return this._mat[k] || (this._mat[k] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0 }));
@@ -383,11 +386,11 @@ const PetFactory = {
   },
 
   // returns a Group (positioned/rotated by the game) containing the animated rig and rarity effects
-  create(id, scale = 1) {
+  create(id, scale = 1, v = 0) {
     const p = PETS[id], spec = this.build(id);
     const g = new THREE.Group();
     const rig = new THREE.Group(); g.add(rig);
-    const mat = this.material(id);
+    const mat = this.material(id, v);
     const mesh = (part, m, parent, shadow = true) => {
       if (!part) return null;
       const piv = new THREE.Group(); piv.position.set(...part.pivot); parent.add(piv);
@@ -406,23 +409,23 @@ const PetFactory = {
     const tail = mesh(spec.tail, mat, rig);
     const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), this.shared('shadow'));
     shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; g.add(shadow);
-    g.userData = { id, rig, main, mat, eyes, legs, wings, ears, arms, tail, shadow, floaty: spec.floaty, personality: spec.personality,
+    g.userData = { id, v, rig, main, mat, eyes, legs, wings, ears, arms, tail, shadow, floaty: spec.floaty, personality: spec.personality,
       mesh: main.children[0], lastT: null, blinkT: 1 + Math.random() * 3, act: null, actT: 0, nextAct: 2 + Math.random() * 4, ph: Math.random() * 6 };
-    const sz = (p.r >= 4 ? 1.15 : 1) * (p.t === 'golem' ? 0.9 : 1) * scale;
+    const sz = (p.r >= 7 ? 1.3 : p.r >= 4 ? 1.15 : 1) * (p.t === 'golem' ? 0.9 : 1) * scale;
     g.scale.setScalar(sz);
-    if (p.r >= 4) {
-      // sparkle stars orbit legendary+ pets; mythic and secret also get a soft glow
-      const col = RARITIES[p.r].color === 'rainbow' ? 0xffffff : new THREE.Color(RARITIES[p.r].color).getHex();
+    if (p.r >= 4 || v) {
+      // sparkle stars orbit legendary+ (and gold/diamond) pets; mythic+ also get a soft glow
+      const col = v === 1 ? 0xffd34d : v === 2 ? 0x9ff0ff : RARITIES[p.r].color === 'rainbow' ? 0xffffff : new THREE.Color(RARITIES[p.r].color).getHex();
       const spk = new THREE.Group();
-      const n = p.r >= 5 ? 6 : 4;
+      const n = p.r >= 7 ? 9 : p.r >= 5 ? 6 : 4;
       for (let k = 0; k < n; k++) {
         const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.star, color: col, transparent: true, depthWrite: false, toneMapped: false }));
         s.scale.setScalar(0.22 + (k % 2) * 0.08); const a = k / n * Math.PI * 2;
         s.position.set(Math.sin(a) * 0.85, 0.5 + (k % 3) * 0.3, Math.cos(a) * 0.85); spk.add(s);
       }
-      if (p.r >= 5) {
+      if (p.r >= 5 || v === 2) {
         const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, color: col, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-        glow.scale.setScalar(2.2); glow.position.y = 0.6; spk.add(glow); g.userData.glow = glow;
+        glow.scale.setScalar(p.r >= 7 ? 3 : 2.2); glow.position.y = 0.6; spk.add(glow); g.userData.glow = glow;
       }
       g.add(spk); g.userData.sparkles = spk;
     }
@@ -535,12 +538,17 @@ const PetFactory = {
     u.shadow.material.opacity = 1;
     if (u.sparkles) { u.sparkles.rotation.y = t * 1.5; u.sparkles.children.forEach((s, i) => { if (s !== u.glow) s.material.rotation = t * 2 + i; }); }
     if (u.glow) u.glow.material.opacity = 0.28 + Math.sin(t * 3) * 0.1;
-    if (p.r === 6) { u.mat.emissive.setHSL((t * 0.25 + u.id * 0.1) % 1, 0.9, 0.18); if (u.glow) u.glow.material.color.setHSL((t * 0.25) % 1, 1, 0.6); }
+    if (u.v) { if (u.v === 2) u.mat.emissive.setHSL(0.53 + Math.sin(t * 2) * 0.04, 0.8, 0.1 + Math.sin(t * 4) * 0.04); }
+    else if (p.r === 9) { u.mat.emissive.setHSL(0.5 + Math.sin(t * 1.5) * 0.08, 1, 0.16 + Math.sin(t * 3) * 0.06); if (u.glow) u.glow.material.color.setHSL(0.5 + Math.sin(t) * 0.1, 1, 0.75); }
+    else if (p.r === 8) { u.mat.emissive.setHSL(0.72 + Math.sin(t * 0.8) * 0.12, 1, 0.14); if (u.glow) u.glow.material.color.setHSL(0.72 + Math.sin(t * 0.8) * 0.12, 1, 0.6); }
+    else if (p.r === 7) u.mat.emissive.setRGB(0.3 + Math.sin(t * 4) * 0.12, 0.06, 0.02);
+    else if (p.r === 6) { u.mat.emissive.setHSL((t * 0.25 + u.id * 0.1) % 1, 0.9, 0.18); if (u.glow) u.glow.material.color.setHSL((t * 0.25) % 1, 1, 0.6); }
     else if (p.r === 5) u.mat.emissive.setRGB(0.18 + Math.sin(t * 3) * 0.08, 0.04, 0.06);
   },
 
-  thumb(id) {
-    if (this.thumbs[id]) return this.thumbs[id];
+  thumb(id, v = 0) {
+    const key = v ? id + '_' + v : id;
+    if (this.thumbs[key]) return this.thumbs[key];
     if (!this.thumbRenderer) {
       try {
         this.thumbRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -553,8 +561,9 @@ const PetFactory = {
         this.thumbCam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
       } catch (e) { return ''; }
     }
-    const g = this.create(id);
+    const g = this.create(id, 1, v);
     const u = g.userData;
+    this.animate(g, 0.6, false);
     if (u.sparkles) g.remove(u.sparkles);
     g.remove(u.shadow);
     g.scale.setScalar(1);
@@ -568,8 +577,8 @@ const PetFactory = {
     this.thumbRenderer.render(this.thumbScene, this.thumbCam);
     const url = this.thumbRenderer.domElement.toDataURL();
     this.thumbScene.remove(g);
-    if (PETS[id].r >= 5) u.mat.dispose();
-    this.thumbs[id] = url;
+    if (PETS[id].r >= 5 || v) u.mat.dispose();
+    this.thumbs[key] = url;
     return url;
   },
 };

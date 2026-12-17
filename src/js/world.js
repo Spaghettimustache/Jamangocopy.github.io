@@ -8,7 +8,7 @@
 const LAYOUT = {
   R: 26,
   station: [-11, 7.5], drop: [11, 7.5], pen: [11.5, -9, 6],
-  plotX: [-16, -11, -6], plotZ: [-6, -11], plotSize: 4, padBtn: [-11, 12.6],
+  plotX: [-16, -11, -6], plotZ: [-6, -11], plotSize: 4, padBtn: [-11, 12.6], slotBtn: [-1.6, -10.2],
   treeAngles: [30, 50, 70, 110, 130, 150, 210, 230, 250, 290, 310, 330], treeRadius: 23,
   lamps: [[-3.4, 11], [3.4, 11], [-3.4, 18], [3.4, 18], [-16, 2.9], [16, 2.9]],
   beds: [[-17, 11], [17, 11]],
@@ -127,6 +127,26 @@ const World = {
     b.top.material.color.setHex(col); b.top.material.emissive.setHex(col); b.ring.material.color.setHex(col);
     if (state === 'max') this.drawSprite(b.label, [{ t: '⭐ MAX PAD', c: '#ffe14d' }, { t: PADS[tier].n, size: 40 }]);
     else this.drawSprite(b.label, [{ t: '⬆ ' + PADS[tier + 1].n, size: 40 }, { t: U.money(padPrice(tier + 1, gi)), size: 54, c: state === 'buy' ? '#7dff7a' : '#ff8f8f' }]);
+  },
+
+  setSlotButton(gi, state) {
+    const b = this.gardens[gi].slotBtn, next = SHOP.slots.find(x => x.slots > S.slots), key = S.slots + state;
+    if (b.key === key) return; b.key = key;
+    const col = state === 'max' ? 0xffd23f : state === 'buy' ? 0x5fe06a : 0xff5a5a;
+    b.top.material.color.setHex(col); b.top.material.emissive.setHex(col); b.ring.material.color.setHex(col);
+    if (!next) this.drawSprite(b.label, [{ t: '🐾 PET SLOTS', size: 40, c: '#ffe14d' }, { t: `MAX ${S.slots}`, size: 50 }]);
+    else this.drawSprite(b.label, [{ t: `🐾 ${S.slots} → ${next.slots} SLOTS`, size: 40 }, { t: U.money(next.price), size: 54, c: state === 'buy' ? '#7dff7a' : '#ff8f8f' }]);
+  },
+  // round button the player stands on and holds E (pad upgrades, pet slots)
+  holdButton(bp, i) {
+    Batch.add('cyl', bp.x, 0.12, bp.z, 2.3, 0.24, 2.3, 0, 0x2f3140, 'stone');
+    const top = this.mesh(new THREE.CylinderGeometry(0.85, 0.92, 0.22, 32), new THREE.MeshStandardMaterial({ color: 0x5fe06a, roughness: 0.35, emissive: 0x5fe06a, emissiveIntensity: 0.25 }), bp.x, 0.33, bp.z);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.4, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, toneMapped: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(bp.x, 0.26, bp.z); this.scene.add(ring);
+    const label = this.textSprite([{ t: '...' }, { t: '$0', size: 46 }], { w: 400, h: 150, scale: 3.4 });
+    label.position.set(bp.x, 2.6, bp.z); label.userData.far = 70; this.scene.add(label);
+    this.animated.push(t => { label.position.y = 2.6 + Math.sin(t * 2.4 + i) * 0.15; ring.material.opacity = 0.3 + Math.sin(t * 4) * 0.2; });
+    return { pos: bp, top, ring, label, key: '' };
   },
 
   /* ---------- helpers ---------- */
@@ -589,15 +609,17 @@ const World = {
     this.animated.push(t => { if (g.station.tier === 18) padTop.material.color.setHSL((t * 0.15) % 1, 0.8, 0.62); if (padRim.visible) padRim.material.emissiveIntensity = 0.6 + Math.sin(t * 3 + i) * 0.3; });
 
     // ---- pad upgrade button: stand on it and hold E ----
-    const bp = L(LAYOUT.padBtn[0], LAYOUT.padBtn[1]);
-    Batch.add('cyl', bp.x, 0.12, bp.z, 2.3, 0.24, 2.3, 0, 0x2f3140, 'stone');
-    const btnTop = this.mesh(new THREE.CylinderGeometry(0.85, 0.92, 0.22, 32), new THREE.MeshStandardMaterial({ color: 0x5fe06a, roughness: 0.35, emissive: 0x5fe06a, emissiveIntensity: 0.25 }), bp.x, 0.33, bp.z);
-    const btnRing = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.4, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, toneMapped: false }));
-    btnRing.rotation.x = -Math.PI / 2; btnRing.position.set(bp.x, 0.26, bp.z); this.scene.add(btnRing);
-    const btnLabel = this.textSprite([{ t: 'Upgrade pad' }, { t: '$0', size: 46 }], { w: 400, h: 150, scale: 3.4 });
-    btnLabel.position.set(bp.x, 2.6, bp.z); btnLabel.userData.far = 70; this.scene.add(btnLabel);
-    this.animated.push(t => { btnLabel.position.y = 2.6 + Math.sin(t * 2.4 + i) * 0.15; btnRing.material.opacity = 0.3 + Math.sin(t * 4) * 0.2; });
-    g.padBtn = { pos: bp, top: btnTop, ring: btnRing, label: btnLabel, key: '' };
+    g.padBtn = this.holdButton(L(LAYOUT.padBtn[0], LAYOUT.padBtn[1]), i);
+    // ---- pet slot button + sign next to the player plots ----
+    g.slotBtn = this.holdButton(L(LAYOUT.slotBtn[0], LAYOUT.slotBtn[1]), i + 3);
+    {
+      const sp2 = L(LAYOUT.slotBtn[0], LAYOUT.slotBtn[1] - 2.1);
+      const post = new THREE.Group(); post.position.copy(sp2); post.rotation.y = ang; this.scene.add(post);
+      this.mesh('cyl', 0x6b4a2a, -1.2, 1.0, 0, 0.13, 2, 0.13, post); this.mesh('cyl', 0x6b4a2a, 1.2, 1.0, 0, 0.13, 2, 0.13, post);
+      const b1 = this.board('PET SLOTS', 'Hold E on the button', 0xff8fd8, 3.0, 1.2); b1.position.set(0, 1.75, 0.08); post.add(b1);
+      const b2 = b1.clone(); b2.position.set(0, 1.75, -0.08); b2.rotation.y = Math.PI; post.add(b2);
+      this.addCollider(sp2.x, sp2.z, 0.5);
+    }
     g.station.bench = this.mesh(rbKey(1, 1, 1, 0.12, 1), MAT.get('wood').clone(), 0, 0.35, 0, 1.6, 0.7, 0.9, st);
     g.station.bench.material.color.set(0x9c6b3a); g.station.bench.visible = false;
 

@@ -4,7 +4,9 @@
 // Multiplayer: players are grouped into servers ("rooms") of up to 6, one per plot.
 //   client -> {t:'hello', name, str, pets, ex, room?}     server -> {t:'welcome', id, room, slot, players}
 //   client -> {t:'s', s:[x,y,z,yaw,speed,flags,ex,phase]}  (10x per second)
-//   client -> {t:'info', name, str, pets, ex}  /  {t:'hatch', pet}
+//   client -> {t:'info', name, str, pets, ex, chain, owner}  /  {t:'hatch', pet}
+//   client -> {t:'gift', to, g}  (owner panel only)  ->  target gets {t:'gift', from, g}
+//   pet numbers are id + 1000 * variant (0 normal, 1 gold, 2 diamond)
 //   server -> {t:'snap', p:[[id,...state]]} (10x per second), {t:'join'|'leave'|'info'|'hatch', ...}
 // Leaderboard:  POST /scores {name,level,money,pets,xp}   GET /scores?cat=level|money|pets|xp
 // Status:       GET /health, GET /servers
@@ -148,7 +150,9 @@ function pickRoom(want) {
   rooms.set(room.id, room);
   return room;
 }
-const pub = p => ({ id: p.id, slot: p.slot, name: p.name, str: p.str, pets: p.pets, ex: p.ex, x: p.s[0], z: p.s[2] });
+const pub = p => ({ id: p.id, slot: p.slot, name: p.name, str: p.str, pets: p.pets, ex: p.ex, chain: p.chain, owner: p.owner, x: p.s[0], z: p.s[2] });
+const PET_MAX = 3000;
+const okPet = x => Number.isInteger(x) && x >= 0 && x < PET_MAX;
 const broadcast = (room, msg, except) => { const txt = JSON.stringify(msg); for (const p of room.players.values()) if (p !== except) p.sock.send(txt); };
 
 function onConnect(sock, ip) {
@@ -175,9 +179,14 @@ function onConnect(sock, ip) {
       if (v.every(Number.isFinite)) { me.s = v; me.s[5] = v[5] & 7; me.s[6] = Math.max(0, Math.min(19, v[6] | 0)); }
     } else if (m.t === 'info') {
       Object.assign(me, readInfo(m));
-      broadcast(me.room, { t: 'info', id: me.id, name: me.name, str: me.str, pets: me.pets, ex: me.ex }, me);
-    } else if (m.t === 'hatch' && Number.isInteger(m.pet) && m.pet >= 0 && m.pet < 50) {
+      broadcast(me.room, { t: 'info', id: me.id, name: me.name, str: me.str, pets: me.pets, ex: me.ex, chain: me.chain, owner: me.owner }, me);
+    } else if (m.t === 'hatch' && okPet(m.pet)) {
       if ((me.hatchT || 0) < Date.now() - 2000) { me.hatchT = Date.now(); broadcast(me.room, { t: 'hatch', id: me.id, pet: m.pet }, me); }
+    } else if (m.t === 'gift' && me.owner && Number.isInteger(m.to) && m.g && typeof m.g === 'object') {
+      // owner panel gifts: relayed to one player (any server). Small objects only.
+      const g = m.g, txt = JSON.stringify(g);
+      if (txt.length > 200 || typeof g.k !== 'string') return;
+      for (const c of clients) if (c.id === m.to && c.room) { c.sock.send(JSON.stringify({ t: 'gift', from: me.name, g })); break; }
     }
   };
   sock.onclose = () => {
@@ -190,7 +199,8 @@ function onConnect(sock, ip) {
 }
 function readInfo(m) {
   return { name: clean(m.name), str: num(m.str, 1e9), ex: Math.max(0, Math.min(19, m.ex | 0)),
-    pets: Array.isArray(m.pets) ? m.pets.filter(x => Number.isInteger(x) && x >= 0 && x < 50).slice(0, 3) : [] };
+    chain: !!m.chain, owner: !!m.owner,
+    pets: Array.isArray(m.pets) ? m.pets.filter(okPet).slice(0, 3) : [] };
 }
 
 // 10 snapshots a second per room

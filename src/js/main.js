@@ -85,6 +85,8 @@ const Input = {
   },
   onPress(k, e) {
     if (k === 'escape') { if (UI.open) UI.close(); else if (Game.mode === 'pushup') Game.exitPushups(); return; }
+    // owner mode: Q hides / shows the ADMIN button (drop with the DROP button instead)
+    if (k === 'q' && Admin.on() && Drop.phase !== 'meter') { Admin.toggleHidden(); return; }
     if (UI.open) return;
     if (Drop.phase === 'meter' && (k === ' ' || k === 'enter' || k === 'e' || k === 'q')) { Drop.stopMeter(); return; }
     if (Drop.phase === 'reveal' && (k === ' ' || k === 'enter' || k === 'e')) { if (Drop.t > 0.6) Drop.finish(); return; }
@@ -123,6 +125,7 @@ const Game = {
     this.scene = World.scene; this.camera = World.camera;
     World.setQuality(S.settings.quality, S.settings.shadows);
     this.char = new Character(this.scene);
+    this.char.setChain(S.chainOwned && S.chainOn);
     FX.init(this.scene);
     Drop.init(); UI.init(); Input.init(canvas);
     S.gardens.forEach(i => World.setUnlocked(i, true));
@@ -155,10 +158,10 @@ const Game = {
   },
 
   /* ---------- economy ---------- */
-  income() { return S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? PETS[p.p].income : 0); }, 0) * (S.perks.treats ? 1.25 : 1); },
+  income() { return S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? petIncome(p) : 0); }, 0) * (S.perks.treats ? 1.25 : 1); },
   luckMultiplier() {
-    const bonus = S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? PETS[p.p].luck : 0); }, 0);
-    return (1 + bonus) * (S.boosts.luck > Date.now() ? 2 : 1) * eggLuck(this.eggLevel()) * Admin.luck();
+    const bonus = S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? petLuck(p) : 0); }, 0);
+    return (1 + bonus) * eggLuck(this.eggLevel()) * Admin.luck() * (S.luckGift ? S.luckGift.m : 1);
   },
   strength() { return strengthForLevel(S.level); },
   eggLevel() { return eggLevel(S.level); },
@@ -212,7 +215,7 @@ const Game = {
       setTimeout(() => UI.toast(`💤 Your pets earned <b>${U.money(earned)}</b> while you were away!`, '#ffd23f'), 1200);
     }
   },
-  myScore() { return { id: 'me', name: S.name, owner: !!S.owner, level: S.level, money: Math.floor(S.totalMoney), pets: Object.keys(S.discovered).length, xp: Math.floor(S.totalXp) }; },
+  myScore() { return { id: 'me', name: S.name, owner: !!S.ownerUsed, level: S.level, money: Math.floor(S.totalMoney), pets: Object.keys(S.discovered).length, xp: Math.floor(S.totalXp) }; },
   updateBoard() {
     const me = this.myScore();
     Leaderboard.submit(me);
@@ -230,37 +233,39 @@ const Game = {
   },
 
   /* ---------- pets ---------- */
-  awardPet(id) {
+  awardPet(id, v = 0) {
     S.hatches++;
     const isNew = !S.discovered[id];
     S.discovered[id] = (S.discovered[id] || 0) + 1;
     const p = PETS[id], R = RARITIES[p.r];
+    const me = { p: id, v }, nm = petName(me), inc = petIncome(me);
     if (S.pets.length >= CONFIG.MAX_INVENTORY) {
-      this.addMoney(p.sell);
-      UI.toast(`🎒 Inventory full — ${p.n} sold for ${U.money(p.sell)}`, '#ff6b6b');
+      this.addMoney(petSell(me));
+      UI.toast(`🎒 Inventory full — ${nm} sold for ${U.money(petSell(me))}`, '#ff6b6b');
     } else {
       const inst = { u: U.uid(), p: id };
+      if (v) inst.v = v;
       S.pets.push(inst);
       if (S.equipped.length < S.slots) { S.equipped.push(inst.u); }
       else {
         // auto-swap if clearly better than the weakest equipped pet
         let worst = null, wv = Infinity;
-        S.equipped.forEach(u => { const q = S.pets.find(x => x.u === u); if (q && PETS[q.p].income < wv) { wv = PETS[q.p].income; worst = u; } });
-        if (worst && p.income > wv) { S.equipped[S.equipped.indexOf(worst)] = inst.u; UI.toast(`⭐ Auto-equipped ${p.n}!`, '#5fe06a'); }
+        S.equipped.forEach(u => { const q = S.pets.find(x => x.u === u); if (q && petIncome(q) < wv) { wv = petIncome(q); worst = u; } });
+        if (worst && inc > wv) { S.equipped[S.equipped.indexOf(worst)] = inst.u; UI.toast(`⭐ Auto-equipped ${nm}!`, '#5fe06a'); }
       }
     }
-    if (p.r >= 4) UI.toast(`🌟 You hatched a <b style="color:${R.color === 'rainbow' ? '#ff7af6' : R.color}">${R.name}</b> ${p.n}!`, R.color === 'rainbow' ? '#ff7af6' : R.color);
+    if (p.r >= 4 || v) UI.toast(`🌟 You hatched a ${v ? VARIANTS[v].icon + ' ' : ''}<b style="color:${R.color === 'rainbow' ? '#ff7af6' : R.color}">${R.name}</b> ${nm}!`, R.color === 'rainbow' ? '#ff7af6' : R.color);
     if (isNew) setTimeout(() => UI.toast(`📖 New Dex entry: ${p.n} (${Object.keys(S.discovered).length}/${PETS.length})`), 400);
     this.refreshPets(); this.penDirty = true; this.save();
   },
   equip(u) {
     if (S.equipped.includes(u)) return;
-    if (S.equipped.length >= S.slots) { Sound.play('error'); UI.toast(`All ${S.slots} slots are full. Unequip a pet or buy more slots in the Shop.`, '#ff6b6b'); return; }
+    if (S.equipped.length >= S.slots) { Sound.play('error'); UI.toast(`All ${S.slots} slots are full. Unequip a pet or buy more slots at the PET SLOTS sign by the plots.`, '#ff6b6b'); return; }
     S.equipped.push(u); this.refreshPets();
   },
   unequip(u) { S.equipped = S.equipped.filter(x => x !== u); this.refreshPets(); },
   equipBest(silent) {
-    const sorted = S.pets.slice().sort((a, b) => PETS[b.p].income - PETS[a.p].income || PETS[b.p].luck - PETS[a.p].luck);
+    const sorted = S.pets.slice().sort((a, b) => petIncome(b) - petIncome(a) || petLuck(b) - petLuck(a));
     S.equipped = sorted.slice(0, S.slots).map(x => x.u);
     this.refreshPets();
     if (!silent) UI.toast('⭐ Equipped your best pets!');
@@ -268,14 +273,14 @@ const Game = {
   sellPet(u) {
     if (S.equipped.includes(u)) return;
     const i = S.pets.findIndex(x => x.u === u); if (i < 0) return;
-    const p = PETS[S.pets[i].p];
-    S.pets.splice(i, 1); this.addMoney(p.sell); Sound.play('sell');
-    UI.toast(`Sold ${p.n} for ${U.money(p.sell)}`); this.penDirty = true;
+    const q = S.pets[i];
+    S.pets.splice(i, 1); this.addMoney(petSell(q)); Sound.play('sell');
+    UI.toast(`Sold ${petName(q)} for ${U.money(petSell(q))}`); this.penDirty = true;
   },
   sellCommons() {
     let n = 0, cash = 0;
     S.pets = S.pets.filter(x => {
-      if (PETS[x.p].r === 0 && !S.equipped.includes(x.u)) { n++; cash += PETS[x.p].sell; return false; }
+      if (PETS[x.p].r === 0 && !x.v && !S.equipped.includes(x.u)) { n++; cash += petSell(x); return false; }
       return true;
     });
     if (!n) { UI.toast('No unequipped Common pets to sell.'); return; }
@@ -289,7 +294,7 @@ const Game = {
     this.followers = S.equipped.map((u, i) => {
       if (keep[u]) return keep[u];
       const inst = S.pets.find(x => x.u === u);
-      const g = PetFactory.create(inst.p);
+      const g = PetFactory.create(inst.p, 1, inst.v || 0);
       g.position.copy(this.player.pos).add(new THREE.Vector3(U.rand(-2, 2), 0, U.rand(-2, 2)));
       this.scene.add(g);
       return { u, g, id: inst.p, moving: false };
@@ -324,9 +329,9 @@ const Game = {
       if (!near || this.penDirty) { if (pen) { pen.forEach(p => this.scene.remove(p.g)); delete this.pens[gi]; pen = null; } }
       if (near && !pen) {
         const ids = []; const seen = new Set();
-        S.pets.slice().sort((a, b) => PETS[b.p].r - PETS[a.p].r).forEach(x => { if (PETS[x.p].g === gi && !seen.has(x.p) && ids.length < 6) { seen.add(x.p); ids.push(x.p); } });
-        pen = this.pens[gi] = ids.map(id => {
-          const g = PetFactory.create(id); g.position.set(g.position.x, 0.34, 0);
+        S.pets.slice().sort((a, b) => PETS[b.p].r - PETS[a.p].r || (b.v || 0) - (a.v || 0)).forEach(x => { const k = x.p + '_' + (x.v || 0); if (PETS[x.p].g === gi && !seen.has(k) && ids.length < 6) { seen.add(k); ids.push(x); } });
+        pen = this.pens[gi] = ids.map(x => {
+          const g = PetFactory.create(x.p, 1, x.v || 0); g.position.set(g.position.x, 0.34, 0);
           const a = Math.random() * 6.28, r = Math.random() * 4;
           g.position.set(World.gardens[gi].pen.pos.x + Math.sin(a) * r, 0.34, World.gardens[gi].pen.pos.z + Math.cos(a) * r);
           this.scene.add(g);
@@ -404,6 +409,7 @@ const Game = {
       consider(g.drop.pos, 4, `🥚 Drop Egg Lv ${this.eggLevel()} (FREE)`, () => this.tryDrop());
       const tier = this.padTier(gi), max = tier >= PADS.length - 1;
       consider(g.padBtn.pos, 1.7, max ? '⭐ Pad is maxed' : `⬆ Hold to upgrade pad`, () => { UI.padGarden = gi; UI.show('pad'); }, false, true);
+      consider(g.slotBtn.pos, 1.7, SHOP.slots.find(x => x.slots > S.slots) ? '🐾 Hold to buy pet slots' : '⭐ Pet slots maxed', () => UI.show('slots'), false, true);
       consider(g.pen.pos, 8, '🐾 Open Pets', () => UI.show('pets'));
     });
     World.stalls.forEach(s => consider(s.pos, 3.5, { shop: '🛒 Open Shop', upgrades: '💪 Push-up Styles', gardens: '🗺️ Garden Map', dex: '📖 Pet Dex', leaderboard: '🏆 Leaderboards' }[s.action], () => UI.show(s.action)));
@@ -579,13 +585,15 @@ const Game = {
       if (!S.gardens.includes(gi)) return;
       const tier = this.padTier(gi), max = tier >= PADS.length - 1;
       World.setPadButton(gi, tier, max ? 'max' : S.money >= padPrice(tier + 1, gi) ? 'buy' : 'poor');
+      const ns = SHOP.slots.find(x => x.slots > S.slots);
+      World.setSlotButton(gi, !ns ? 'max' : S.money >= ns.price ? 'buy' : 'poor');
     });
   },
   // hold E (or the action button) on a pad button to open its buy menu
   updateHold(dt, it, act) {
     const held = Input.keys.e || Input.actHeld;
     const P = this.player.pos;
-    World.gardens.forEach(g => { if (g.padBtn) { const on = Math.hypot(P.x - g.padBtn.pos.x, P.z - g.padBtn.pos.z) < 1.2 && P.y < 0.5; g.padBtn.top.position.y = U.lerp(g.padBtn.top.position.y, on ? 0.22 : 0.33, Math.min(1, dt * 12)); } });
+    World.gardens.forEach(g => [g.padBtn, g.slotBtn].forEach(b => { if (b) { const on = Math.hypot(P.x - b.pos.x, P.z - b.pos.z) < 1.2 && P.y < 0.5; b.top.position.y = U.lerp(b.top.position.y, on ? 0.22 : 0.33, Math.min(1, dt * 12)); } }));
     if (!it || !it.hold || !held) { if (!held) this.holdLock = false; this.holdT = 0; act.style.setProperty('--p', '0%'); return; }
     if (this.holdLock) return;
     const now = performance.now();                  // real time, so slow devices don't need a longer hold

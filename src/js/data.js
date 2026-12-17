@@ -32,9 +32,34 @@ const RARITIES = [
   { id: 'legendary', name: 'Legendary', color: '#ffb92e', luck: 1.00, money: 40 },
   { id: 'mythical',  name: 'Mythical',  color: '#ff3d6e', luck: 2.50, money: 150 },
   { id: 'secret',    name: 'Secret',    color: 'rainbow', luck: 10.0, money: 1000 },
+  { id: 'godly',     name: 'Godly',     color: '#ff2d55', luck: 30,   money: 4000 },
+  { id: 'cosmic',    name: 'Cosmic',    color: '#8a5cff', luck: 80,   money: 15000 },
+  { id: 'celestial', name: 'Celestial', color: '#7ff6ff', luck: 200,  money: 60000 },
 ];
 // Base "1 in N" chance per rarity (before luck). Common is the fallback.
-const RARITY_ODDS = [1, 6, 45, 400, 4000, 50000, 2500000];
+// Throws give a LOT of luck (hundreds of x), so the odds are big too.
+const RARITY_ODDS = [1, 60, 450, 4000, 40000, 500000, 25000000, 250000000, 2500000000, 25000000000];
+
+/* Pet variants: any hatch can come out Gold or Diamond (luck helps a little). */
+const VARIANTS = [
+  { n: '',        icon: '',   mult: 1,  chance: 0 },
+  { n: 'Gold',    icon: '🥇', mult: 3,  chance: 1 / 25 },
+  { n: 'Diamond', icon: '💎', mult: 10, chance: 1 / 250 },
+];
+function rollVariant(luck) {
+  const k = 1 + Math.log10(Math.max(1, luck)) / 2;
+  const r = Math.random();
+  if (r < Math.min(0.05, VARIANTS[2].chance * k)) return 2;
+  if (r < Math.min(0.3, VARIANTS[1].chance * k)) return 1;
+  return 0;
+}
+// stats of an owned pet {p: id, v: variant}
+const petIncome = inst => PETS[inst.p].income * VARIANTS[inst.v || 0].mult;
+const petLuck = inst => PETS[inst.p].luck * VARIANTS[inst.v || 0].mult;
+const petSell = inst => PETS[inst.p].sell * VARIANTS[inst.v || 0].mult;
+// pet luck bonus as text: small ones in %, big ones as "+6.2Kx"
+const luckText = l => l < 10 ? '+' + Math.round(l * 100) + '%' : '+' + U.num(Math.round(l)) + 'x';
+const petName = inst => (inst.v ? VARIANTS[inst.v].n + ' ' : '') + PETS[inst.p].n;
 
 /* ---------------- Gardens ----------------
    mult      : scales pet income, harvest value, egg price
@@ -139,6 +164,58 @@ const PETS = [
   { g: 7, r: 4, n: 'Galaxy Whale',      t: 'fish',   c: 0x2b1b5a, a: 0x7ff6ff, f: ['fins', 'stars', 'big'] },
   { g: 7, r: 5, n: 'Cosmic Dragon',     t: 'quad',   c: 0x140c2a, a: 0xff7af6, f: ['wings', 'horns', 'tail', 'spikes', 'stars'] },
   { g: 7, r: 6, n: 'Rainbow Mango',     t: 'fruit',  c: 0xffb000, a: 0x5fe06a, f: ['leaf', 'halo'] },
+
+  /* ---- 50 more pets, including the new Godly, Cosmic and Celestial rarities ---- */
+  { g: 0, r: 0, n: 'Dandelion Chick',   t: 'bird',   c: 0xfff17a, a: 0xffffff, f: ['beak'] },
+  { g: 0, r: 1, n: 'Ladybug Pal',       t: 'bug',    c: 0xff3b3b, a: 0x1b1b24, f: ['shell_bug', 'antennae'] },
+  { g: 0, r: 2, n: 'Mossy Turtle',      t: 'quad',   c: 0x7ed957, a: 0x8a5a2b, f: ['shell_turtle', 'low'] },
+  { g: 0, r: 3, n: 'Honey Bear',        t: 'quad',   c: 0xd99a3d, a: 0xffd23f, f: ['ears_round', 'tail'] },
+  { g: 0, r: 4, n: 'Rainbow Butterfly', t: 'bug',    c: 0xff8fd8, a: 0x7ff6ff, f: ['wings', 'antennae', 'stars'] },
+  { g: 0, r: 7, n: 'Golden Stag',       t: 'quad',   c: 0xffd23f, a: 0xffffff, f: ['antlers', 'halo', 'mane', 'tall'] },
+  { g: 1, r: 0, n: 'Gumdrop Slime',     t: 'blob',   c: 0xff7bb0, a: 0xffffff, f: [] },
+  { g: 1, r: 1, n: 'Cocoa Bunny',       t: 'hopper', c: 0x7a4b2a, a: 0xfff6e6, f: ['ears_long'] },
+  { g: 1, r: 2, n: 'Lollipop Bird',     t: 'bird',   c: 0xff4d6d, a: 0xffffff, f: ['crest', 'beak'] },
+  { g: 1, r: 3, n: 'Ice Fox',           t: 'quad',   c: 0xcff3ff, a: 0x5fb8ff, f: ['ears_cat', 'tail_fluffy', 'crystals'] },
+  { g: 1, r: 4, n: 'Snowflake Owl',     t: 'bird',   c: 0xffffff, a: 0x9fd6ff, f: ['ears_cat', 'wings', 'beak', 'crystals'] },
+  { g: 1, r: 7, n: 'Frost Titan',       t: 'golem',  c: 0xbfe9ff, a: 0xffffff, f: ['crown', 'aurora', 'crystals'] },
+  { g: 2, r: 0, n: 'Puffball Pig',      t: 'quad',   c: 0xffb3c6, a: 0xff5d8f, f: ['ears_round', 'tail_thin', 'low'] },
+  { g: 2, r: 1, n: 'Snail Sprout',      t: 'blob',   c: 0xc8e07a, a: 0x8a5a2b, f: ['shell', 'antennae'] },
+  { g: 2, r: 2, n: 'Mushroom Moth',     t: 'bug',    c: 0xc8b6ff, a: 0xff8fd8, f: ['wings', 'antennae'] },
+  { g: 2, r: 3, n: 'Spore Fox',         t: 'quad',   c: 0xff6f3c, a: 0xffffff, f: ['ears_cat', 'cap', 'tail_fluffy'] },
+  { g: 2, r: 4, n: 'Lantern Frog',      t: 'hopper', c: 0x6fffe9, a: 0xfff17a, f: ['eyes_top', 'star'] },
+  { g: 2, r: 7, n: 'Elder Shroom',      t: 'golem',  c: 0xe0d6ff, a: 0xff6fb5, f: ['cap', 'crown', 'aurora'] },
+  { g: 3, r: 0, n: 'Dune Beetle',       t: 'bug',    c: 0xc6803f, a: 0x2b2b2b, f: ['shell_bug'] },
+  { g: 3, r: 1, n: 'Fennec Fox',        t: 'quad',   c: 0xf0cf86, a: 0xffffff, f: ['ears_long', 'tail_fluffy'] },
+  { g: 3, r: 2, n: 'Desert Tortoise',   t: 'quad',   c: 0xb88a4a, a: 0xd9a35d, f: ['shell_turtle', 'low'] },
+  { g: 3, r: 3, n: 'Sun Scorpion',      t: 'bug',    c: 0xffb000, a: 0xff5a1f, f: ['claws', 'tail_long'] },
+  { g: 3, r: 4, n: 'Pharaoh Cat',       t: 'quad',   c: 0x2b2b2b, a: 0xffd23f, f: ['ears_cat', 'headdress', 'tail'] },
+  { g: 3, r: 8, n: 'Solar Sphinx',      t: 'quad',   c: 0xfff06a, a: 0xff7af6, f: ['headdress', 'wings', 'halo', 'stars'] },
+  { g: 4, r: 0, n: 'Clownfish',         t: 'fish',   c: 0xff8a3d, a: 0xffffff, f: ['fins', 'stripes'] },
+  { g: 4, r: 1, n: 'Starfish Pal',      t: 'blob',   c: 0xff7f6e, a: 0xfff17a, f: ['star'] },
+  { g: 4, r: 2, n: 'Puffer Fish',       t: 'fish',   c: 0xfff17a, a: 0xff8a3d, f: ['spikes', 'big'] },
+  { g: 4, r: 3, n: 'Narwhal Pup',       t: 'fish',   c: 0x9fd6ff, a: 0xffffff, f: ['horn', 'fins'] },
+  { g: 4, r: 4, n: 'Coral Dragon',      t: 'quad',   c: 0xff7f6e, a: 0x7ff6ff, f: ['wings', 'crest', 'tail'] },
+  { g: 4, r: 8, n: 'Abyssal Kraken',    t: 'blob',   c: 0x2b1b5a, a: 0x7ff6ff, f: ['tentacles', 'crown', 'stars'] },
+  { g: 5, r: 0, n: 'Charcoal Bat',      t: 'bird',   c: 0x2e2626, a: 0xff6a00, f: ['wings_bat', 'ears_cat'] },
+  { g: 5, r: 1, n: 'Lava Snail',        t: 'blob',   c: 0xff5a1f, a: 0x2e2626, f: ['shell', 'drip'] },
+  { g: 5, r: 2, n: 'Fire Fox',          t: 'quad',   c: 0xff5a1f, a: 0xffd23f, f: ['ears_cat', 'tail_fluffy', 'crown_fire'] },
+  { g: 5, r: 3, n: 'Magma Beetle',      t: 'bug',    c: 0x1d1717, a: 0xff6a00, f: ['horn', 'shell_bug'] },
+  { g: 5, r: 4, n: 'Phoenix Chick',     t: 'bird',   c: 0xff3d00, a: 0xffd23f, f: ['crest', 'wings', 'tail_long', 'beak'] },
+  { g: 5, r: 8, n: 'Hellfire Wyrm',     t: 'quad',   c: 0x3a0a0a, a: 0xff3d00, f: ['wings_bat', 'horns', 'spikes', 'crown_fire', 'tail'] },
+  { g: 6, r: 0, n: 'Gem Slime',         t: 'blob',   c: 0xb98cff, a: 0xffffff, f: ['crystals'] },
+  { g: 6, r: 1, n: 'Crystal Bunny',     t: 'hopper', c: 0xe9ecff, a: 0x9b5cff, f: ['ears_long', 'crystals'] },
+  { g: 6, r: 2, n: 'Sapphire Bird',     t: 'bird',   c: 0x2f6bff, a: 0x7ff6ff, f: ['crest', 'beak', 'wings'] },
+  { g: 6, r: 3, n: 'Opal Lizard',       t: 'quad',   c: 0xffe0f0, a: 0x7ff6ff, f: ['low', 'tail', 'spikes'] },
+  { g: 6, r: 4, n: 'Quartz Golem',      t: 'golem',  c: 0xffffff, a: 0xd77bff, f: ['crystals'] },
+  { g: 6, r: 8, n: 'Void Unicorn',      t: 'quad',   c: 0x140c2a, a: 0x7ff6ff, f: ['horn', 'mane', 'wings', 'tail', 'tall', 'stars'] },
+  { g: 6, r: 9, n: 'Prism Seraph',      t: 'bird',   c: 0xffffff, a: 0x7ff6ff, f: ['wings', 'halo', 'crest', 'tail_long', 'beak'] },
+  { g: 7, r: 0, n: 'Moon Mouse',        t: 'quad',   c: 0xd8d0f0, a: 0xfff17a, f: ['ears_round', 'tail_thin'] },
+  { g: 7, r: 1, n: 'Alien Blob',        t: 'blob',   c: 0x7dff7a, a: 0x2b1b5a, f: ['antennae', 'eyes_top'] },
+  { g: 7, r: 2, n: 'Saturn Owl',        t: 'bird',   c: 0xffb000, a: 0x7a6cff, f: ['ears_cat', 'wings', 'beak'] },
+  { g: 7, r: 3, n: 'Starlight Fox',     t: 'quad',   c: 0x2b1b5a, a: 0xfff17a, f: ['ears_cat', 'tail_fluffy', 'stars'] },
+  { g: 7, r: 4, n: 'Nova Golem',        t: 'golem',  c: 0x140c2a, a: 0xff7af6, f: ['cracks', 'stars'] },
+  { g: 7, r: 7, n: 'Galaxy Golem',      t: 'golem',  c: 0x2b1b5a, a: 0xfff17a, f: ['crown', 'stars', 'aurora'] },
+  { g: 7, r: 9, n: 'Celestial Dragon',  t: 'quad',   c: 0xffffff, a: 0xfff17a, f: ['wings', 'horns', 'halo', 'mane', 'tail', 'stars'] },
 ];
 PETS.forEach((p, i) => {
   const g = GARDENS[p.g], R = RARITIES[p.r];
@@ -148,7 +225,7 @@ PETS.forEach((p, i) => {
   p.income = Math.max(1, Math.round(R.money * g.mult));      // $ per second when equipped
   p.sell = Math.round(p.income * 20);
 });
-GARDENS.forEach((g, i) => { g.pets = PETS.filter(p => p.g === i).map(p => p.id); });
+GARDENS.forEach((g, i) => { g.pets = PETS.filter(p => p.g === i).sort((a, b) => a.r - b.r).map(p => p.id); });
 
 /* ---------------- Push-up exercises (20) ----------------
    pose  : animation style in character.js
@@ -203,10 +280,11 @@ function eggStyle(lvl) { return EGG_STYLES[Math.min(EGG_STYLES.length - 1, Math.
 
 /* ---------------- Shop ---------------- */
 const SHOP = {
-  slots: [ { slots: 4, price: 1500 }, { slots: 5, price: 40000 }, { slots: 6, price: 1500000 }, { slots: 7, price: 60000000 }, { slots: 8, price: 900000000 } ],
+  // bought at the PET SLOTS sign next to the player plots
+  slots: [ { slots: 4, price: 1500 }, { slots: 5, price: 40000 }, { slots: 6, price: 1500000 }, { slots: 7, price: 60000000 }, { slots: 8, price: 900000000 },
+    { slots: 9, price: 2e10 }, { slots: 10, price: 4e11 }, { slots: 11, price: 8e12 }, { slots: 12, price: 1.5e14 } ],
   boosts: [
     { id: 'xp',    name: '2x XP Potion',    desc: 'Double push-up XP for 5 minutes',   icon: '⚡', base: 300,  secs: 300 },
-    { id: 'luck',  name: '2x Luck Potion',  desc: 'Double hatch luck for 5 minutes',   icon: '🍀', base: 500,  secs: 300 },
     { id: 'money', name: '2x Money Potion', desc: 'Double all earnings for 5 minutes', icon: '💰', base: 400,  secs: 300 },
   ],
   perks: [

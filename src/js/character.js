@@ -43,8 +43,8 @@ class Character {
     [-1, 1].forEach(sd => mesh(cap(0.035, 0.75), M.trim, sd * 0.43, 0.5, 0, 1, 1, 1, this.body, false).rotation.z = sd * -0.08);
     const collar = mesh(new THREE.TorusGeometry(0.16, 0.035, 8, 24), M.trim, 0, 0.96, 0, 1.15, 1, 0.75, this.body, false); collar.rotation.x = Math.PI / 2;
     const badge = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.045 : 0.1, a = i / 10 * Math.PI * 2 + Math.PI / 2; badge[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
-    mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 24), M.band, 0, 0.66, 0.27, 1, 1, 1, this.body, false).rotation.x = Math.PI / 2 - 0.2;
-    const star = mesh(new THREE.ShapeGeometry(badge), M.white, 0, 0.665, 0.29, 1, 1, 1, this.body, false); star.rotation.x = -0.2;
+    this.badge = mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 24), M.band, 0, 0.66, 0.27, 1, 1, 1, this.body, false); this.badge.rotation.x = Math.PI / 2 - 0.2;
+    const star = this.star = mesh(new THREE.ShapeGeometry(badge), M.white, 0, 0.665, 0.29, 1, 1, 1, this.body, false); star.rotation.x = -0.2;
     // shorts + waistband
     mesh(SPH, M.pants, 0, 0.04, 0, 0.82, 0.42, 0.52, this.body);
     const belt = mesh(new THREE.TorusGeometry(0.34, 0.04, 8, 28), M.pants, 0, 0.16, 0, 1.1, 1, 0.68, this.body, false); belt.rotation.x = Math.PI / 2;
@@ -145,6 +145,39 @@ class Character {
     this.lastClap = 0; this.repIndex = 0;
     this.land = 0; this.wasGrounded = true; this.lastVy = 0; this.lean = 0; this.lastYaw = 0; this.accLean = 0; this.lastSpeed = 0;
     this.blinkT = 2; this.look = 0; this.lookTarget = 0; this.lookT = 3; this.lastT = 0; this.blendT = 0; this.face = 'happy';
+  }
+
+  /* ----- custom gold chain with an iced-out "S" pendant (owner cosmetic) ----- */
+  setChain(on) {
+    on = !!on;
+    if (!this.chain && !on) return;
+    if (!this.chain) {
+      const gold = new THREE.MeshStandardMaterial({ color: 0xffc83a, roughness: 0.2, metalness: 0.65, emissive: 0x5a3a00, emissiveIntensity: 0.6 });
+      const ice = new THREE.MeshStandardMaterial({ color: 0xeaffff, roughness: 0.05, metalness: 0.2, emissive: 0x7ff6ff, emissiveIntensity: 0.55 });
+      const c = this.chain = new THREE.Group();
+      // the chain: a ring of little links draped around the neck, lower at the front
+      const link = new THREE.TorusGeometry(0.027, 0.011, 5, 10);
+      const n = 34;
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2, front = Math.cos(a);
+        const x = Math.sin(a) * 0.34, z = front * 0.3 + 0.045, y = 0.95 - (front + 1) * 0.085;
+        const l = new THREE.Mesh(link, gold); l.position.set(x, y, z);
+        l.rotation.set(0.3, a + (i % 2) * Math.PI / 2, 0); c.add(l);
+      }
+      // medallion + "S" made from two arcs
+      const pend = new THREE.Group(); pend.position.set(0, 0.69, 0.35); pend.rotation.x = -0.22; c.add(pend);
+      const bail = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.008, 6, 12), gold); bail.position.y = 0.105; pend.add(bail);
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.018, 28), gold); disc.rotation.x = Math.PI / 2; pend.add(disc);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.01, 6, 28), ice); pend.add(rim);
+      const pts = [], h = 0.026, R = 0.026;
+      for (let k = 0; k <= 16; k++) { const a = Math.PI * 0.15 + k / 16 * Math.PI * 1.35; pts.push(new THREE.Vector3(Math.cos(a) * R, h + Math.sin(a) * R, 0)); }
+      for (let k = 1; k <= 16; k++) { const a = Math.PI * 0.5 - k / 16 * Math.PI * 1.35; pts.push(new THREE.Vector3(Math.cos(a) * R, -h + Math.sin(a) * R, 0)); }
+      const S = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.011, 6), ice); S.position.z = 0.014; pend.add(S);
+      c.traverse(o => { if (o.isMesh) o.castShadow = false; });
+      this.body.add(c);
+    }
+    this.chain.visible = on;
+    if (this.badge) { this.badge.visible = !on; this.star.visible = !on; }
   }
 
   /* ----- pose blending: every pose is solved directly, then eased from the previous frame ----- */

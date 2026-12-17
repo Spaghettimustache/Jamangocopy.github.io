@@ -391,7 +391,7 @@ const Drop = {
     } else if (this.phase === 'reveal') {
       const k = Math.min(1, this.t / 0.5);
       const s = (1 - Math.pow(1 - k, 3)) * 1.7 + Math.sin(this.t * 8) * 0.02 * k;
-      this.pet.scale.setScalar(s * (PETS[this.petId].r >= 4 ? 1.15 : 1));
+      this.pet.scale.setScalar(s * (PETS[this.petId].r >= 7 ? 1.3 : PETS[this.petId].r >= 4 ? 1.15 : 1));
       this.pet.rotation.y = this.camYaw + Math.PI * (1 - k) * 2 + Math.sin(t * 1.5) * 0.3;
       Game.char.root.rotation.y = Game.player.yaw;
       PetFactory.animate(this.pet, t, false);
@@ -420,7 +420,8 @@ const Drop = {
     this.lastLayer = 0;
     Sound.play('whoosh');
   },
-  currentLuck() { return (1 + this.depth * 0.6) * this.gifts * Game.luckMultiplier(); },
+  // throws give a LOT of luck: every metre of depth adds 8x (rarity odds are scaled up to match)
+  currentLuck() { return (1 + this.depth * 8) * this.gifts * Game.luckMultiplier(); },
   spawnGift() {
     const b = document.createElement('button');
     b.className = 'gift'; b.innerHTML = '🎁<span>2X LUCK</span>';
@@ -448,7 +449,7 @@ const Drop = {
     this.el.depth.textContent = this.depth.toFixed(2) + ' m';
     this.el.layer.textContent = G.layers[li][0];
     this.el.layer.style.background = G.layers[li][1];
-    this.el.luck.textContent = '+' + this.currentLuck().toFixed(1) + 'x LUCK +';
+    this.el.luck.textContent = '+' + U.num(Math.round(this.currentLuck())) + 'x LUCK +';
     if (li !== this.lastLayer) { this.lastLayer = li; this.el.layer.classList.remove('bump'); void this.el.layer.offsetWidth; this.el.layer.classList.add('bump'); Sound.tone(300 + li * 120, 0.15, 'triangle', 0.1); }
     this.dig.update(dt, this.depth, k);
     if (k >= 1 && this.t > this.fallDur + 0.5) {
@@ -467,8 +468,8 @@ const Drop = {
 
   burst() {
     this.phase = 'reveal'; this.t = 0;
-    const id = this.petId = Admin.roll(this.g, this.luck);
-    Net.sendHatch(id);
+    const roll = Admin.roll(this.g, this.luck), id = this.petId = roll.id, v = this.petV = roll.v;
+    Net.sendHatch(id, v);
     const pet = PETS[id], R = RARITIES[pet.r];
     Sound.play('hatch', pet.r);
     Game.shake(0.4);
@@ -477,23 +478,23 @@ const Drop = {
     FX.burst(this.egg.position.clone().setY(1), [0xfff6e6, GARDENS[this.g].accent], 22, 7, 0.3);
     FX.burst(this.egg.position.clone().setY(1.5), col, 30, 9, 0.18, 1.4);
     Game.scene.remove(this.egg);
-    this.pet = PetFactory.create(id);
+    this.pet = PetFactory.create(id, 1, v);
     this.pet.position.copy(this.hatchPos); this.pet.position.y = 0.4;
     this.pet.scale.setScalar(0.01);
     Game.scene.add(this.pet);
     this.rays.children.forEach(h => h.children[0].material.color.set(R.color === 'rainbow' ? 0xffffff : R.color));
     const isNew = !S.discovered[id];
-    const income = pet.income;
+    const inst = { p: id, v }, income = petIncome(inst);
     const r = this.el.reveal;
-    r.querySelector('#revRarity').textContent = (pet.r === 6 ? '✦ ' : '') + R.name.toUpperCase() + (pet.r === 6 ? ' ✦' : '');
-    r.querySelector('#revRarity').className = 'revRarity r' + pet.r;
+    r.querySelector('#revRarity').textContent = (v ? VARIANTS[v].icon + ' ' + VARIANTS[v].n.toUpperCase() + ' ' : '') + (pet.r >= 6 ? '✦ ' : '') + R.name.toUpperCase() + (pet.r >= 6 ? ' ✦' : '');
+    r.querySelector('#revRarity').className = 'revRarity r' + pet.r + (v ? ' long' : '');
     r.querySelector('#revRarity').style.color = R.color === 'rainbow' ? '' : R.color;
-    r.querySelector('#revOdds').textContent = U.odds(pet.odds) + (this.luck > 1.01 ? `  •  ${this.luck.toFixed(1)}x luck` : '');
-    r.querySelector('#revName').textContent = pet.name || pet.n;
-    r.querySelector('#revStats').textContent = `${U.money(income)}/s  •  +${Math.round(pet.luck * 100)}% luck` + (this.source === 'drop' ? `  •  ${this.depthTarget.toFixed(2)} m deep` : '');
+    r.querySelector('#revOdds').textContent = U.odds(pet.odds) + (v ? `  •  ${VARIANTS[v].n} x${VARIANTS[v].mult}` : '') + (this.luck > 1.01 ? `  •  ${U.num(Math.round(this.luck))}x luck` : '');
+    r.querySelector('#revName').textContent = petName(inst);
+    r.querySelector('#revStats').textContent = `${U.money(income)}/s  •  ${luckText(petLuck(inst))} luck` + (this.source === 'drop' ? `  •  ${this.depthTarget.toFixed(2)} m deep` : '');
     r.querySelector('#revNew').style.display = isNew ? '' : 'none';
     r.classList.add('show');
-    Game.awardPet(id);
+    Game.awardPet(id, v);
   },
 
   finish() {

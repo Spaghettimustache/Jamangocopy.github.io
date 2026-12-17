@@ -57,15 +57,16 @@ const Net = {
 
   info() {
     if (!S) return {};
-    const pets = S.equipped.slice(0, 3).map(u => { const p = S.pets.find(x => x.u === u); return p ? p.p : -1; }).filter(x => x >= 0);
-    return { name: S.name, str: Game.strength(), pets, ex: S.exercise, owner: !!S.owner };
+    const pets = S.equipped.slice(0, 3).map(u => { const p = S.pets.find(x => x.u === u); return p ? p.p + 1000 * (p.v || 0) : -1; }).filter(x => x >= 0);
+    return { name: S.name, str: Game.strength(), pets, ex: S.exercise, chain: !!S.chainOn, owner: Admin.on() };
   },
   sendInfo() {
     const i = this.info(), key = JSON.stringify(i);
     if (key === this.lastInfo) return; this.lastInfo = key;
     this.send({ t: 'info', ...i });
   },
-  sendHatch(pet) { if (PETS[pet].r >= 3) this.send({ t: 'hatch', pet }); },
+  // pet numbers on the wire are id + 1000 * variant
+  sendHatch(pet, v = 0) { if (PETS[pet].r >= 3 || v) this.send({ t: 'hatch', pet: pet + 1000 * v }); },
 
   onMessage(m) {
     switch (m.t) {
@@ -83,14 +84,15 @@ const Net = {
         break;
       }
       case 'join': this.addOther(m.p); this.refreshPlots(); this.setChip(); UI.toast(`👋 <b>${U.esc(m.p.name)}</b> joined the server`); break;
-      case 'leave': { const o = this.others.get(m.id); if (o) { UI.toast(`👋 ${U.esc(o.name)} left`); this.removeOther(o); } this.refreshPlots(); this.setChip(); break; }
-      case 'info': { const o = this.others.get(m.id); if (o) { Object.assign(o, { name: m.name, str: m.str, ex: m.ex }); this.drawTag(o); this.setPets(o, m.pets || []); this.refreshPlots(); } break; }
+      case 'leave': { const o = this.others.get(m.id); if (o) { UI.toast(`👋 ${U.esc(o.name)} left`); this.removeOther(o); } this.refreshPlots(); this.setChip(); if (UI.open === 'admin') UI.refresh(); break; }
+      case 'info': { const o = this.others.get(m.id); if (o) { Object.assign(o, { name: m.name, str: m.str, ex: m.ex }); o.char.setChain(m.chain); this.drawTag(o); this.setPets(o, m.pets || []); this.refreshPlots(); if (UI.open === 'admin') UI.refresh(); } break; }
       case 'hatch': {
-        const o = this.others.get(m.id), p = PETS[m.pet]; if (!o || !p) break;
+        const o = this.others.get(m.id), id = m.pet % 1000, v = Math.floor(m.pet / 1000), p = PETS[id]; if (!o || !p || !VARIANTS[v]) break;
         const R = RARITIES[p.r], col = R.color === 'rainbow' ? '#ff7af6' : R.color;
-        UI.toast(`🥚 <b>${U.esc(o.name)}</b> hatched a <b style="color:${col}">${R.name}</b> ${U.esc(p.n)}!`, col);
+        UI.toast(`🥚 <b>${U.esc(o.name)}</b> hatched a ${v ? VARIANTS[v].icon + ' ' : ''}<b style="color:${col}">${R.name}</b> ${U.esc(petName({ p: id, v }))}!`, col);
         break;
       }
+      case 'gift': Admin.receive(m.g, String(m.from || 'Owner')); break;
       case 'snap': {
         const now = performance.now();
         m.p.forEach(a => {
@@ -113,15 +115,17 @@ const Net = {
     Game.scene.add(tag);
     const o = { id: p.id, slot: p.slot, name: p.name, str: p.str, ex: p.ex || 0, char, tag, buf: [], pets: [], petIds: [], yaw: 0 };
     this.others.set(p.id, o);
+    char.setChain(p.chain);
     this.drawTag(o); this.setPets(o, p.pets || []);
+    if (UI.open === 'admin') UI.refresh();
   },
   drawTag(o) { World.drawSprite(o.tag, [{ t: o.name, size: 50 }, { t: `💪 ${U.num(o.str || 0)}`, size: 36, c: '#ffe14d' }]); },
   setPets(o, ids) {
-    ids = ids.filter(id => PETS[id]).slice(0, 3);
+    ids = ids.filter(n => PETS[n % 1000] && VARIANTS[Math.floor(n / 1000)]).slice(0, 3);
     if (ids.join() === o.petIds.join()) return;
     o.pets.forEach(g => Game.scene.remove(g));
     o.petIds = ids;
-    o.pets = ids.map(id => { const g = PetFactory.create(id, 0.75); Game.scene.add(g); return g; });
+    o.pets = ids.map(n => { const g = PetFactory.create(n % 1000, 0.75, Math.floor(n / 1000)); Game.scene.add(g); return g; });
   },
   removeOther(o) {
     Game.scene.remove(o.char.root); Game.scene.remove(o.tag);

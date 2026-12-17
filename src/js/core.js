@@ -76,8 +76,8 @@ const Sound = {
       case 'crack': this.noise(0.12, 0.3, 2500); this.tone(1200, 0.05, 'square', 0.08, -600); break;
       case 'hatch': {
         const r = arg || 0;
-        const base = [523, 587, 659, 698, 784, 880, 988][r];
-        const seq = r >= 4 ? [0, 4, 7, 12, 16, 19, 24] : r >= 2 ? [0, 4, 7, 12] : [0, 7, 12];
+        const base = [523, 587, 659, 698, 784, 880, 988, 1047, 1175, 1319][Math.min(9, r)];
+        const seq = r >= 7 ? [0, 4, 7, 12, 16, 19, 24, 28, 31, 36] : r >= 4 ? [0, 4, 7, 12, 16, 19, 24] : r >= 2 ? [0, 4, 7, 12] : [0, 7, 12];
         seq.forEach((st, i) => this.tone(base * Math.pow(2, st / 12), 0.3, r >= 5 ? 'sawtooth' : 'square', 0.13, 0, i * 0.07));
         this.noise(0.6, 0.15, 4000);
         break;
@@ -124,11 +124,13 @@ const Save = {
       exercises: [0], exercise: 0,
       gardens: [0], lastGarden: 0,
       pets: [], equipped: [], discovered: {}, slots: CONFIG.START_SLOTS,
-      perks: {}, boosts: { xp: 0, luck: 0, money: 0 },
+      perks: {}, boosts: { xp: 0, money: 0 },
       pads: {}, reps: 0, hatches: 0, drops: 0, bestDepth: 0,
       settings: { sound: true, music: true, shadows: true, quality: (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) ? 'medium' : 'high', sens: 1, invertY: false },
       createdAt: Date.now(), lastSave: Date.now(), tutorial: 0,
-      pos: null, owner: false, admin: null,
+      pos: null, ownerUsed: false,
+      chainOwned: false, chainOn: false,        // custom S chain (from the owner panel)
+      nextThrow: null, luckGift: null,           // gifts from the owner: forced next hatch, luck for the next throws
     };
   },
   load() {

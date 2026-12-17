@@ -288,6 +288,26 @@ body.cine #netChip, body.pushing #netChip { display: none; }
 /* gift magnet: bigger gifts */
 .gift.big { width: 124px; height: 124px; font-size: 60px; }
 
+/* ---- new rarities: Godly, Cosmic, Celestial ---- */
+.pcard.r7 { background: linear-gradient(160deg, rgba(255,45,85,.35), rgba(255,140,0,.18)); box-shadow: 0 0 12px rgba(255,45,85,.6); }
+.pcard.r8 { background: linear-gradient(160deg, rgba(60,20,140,.6), rgba(138,92,255,.25)); box-shadow: 0 0 14px rgba(138,92,255,.75); }
+.pcard.r9 { background: linear-gradient(160deg, rgba(127,246,255,.35), rgba(255,255,255,.18)); box-shadow: 0 0 16px rgba(127,246,255,.85); animation: celest 2.4s ease-in-out infinite; }
+@keyframes celest { 50% { box-shadow: 0 0 26px rgba(255,255,255,.95); } }
+.pdRar.r7 { color: #ff2d55; } .pdRar.r8 { color: #a98bff; } .pdRar.r9 { color: #7ff6ff; }
+.revRarity.r7 { text-shadow: 0 0 18px #ff2d55, 0 4px 0 #6a0016; }
+.revRarity.r8 { background: linear-gradient(90deg, #8a5cff, #ff7af6, #3d9bff, #8a5cff); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; animation: rainbow 2.4s linear infinite; }
+.revRarity.r9 { background: linear-gradient(90deg, #ffffff, #7ff6ff, #fff6a8, #ffffff); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; animation: rainbow 1.6s linear infinite; filter: drop-shadow(0 0 10px #7ff6ff); }
+/* gold / diamond variants */
+.pcard.v1 { box-shadow: inset 0 0 0 2px #ffd34d, 0 0 12px rgba(255,211,77,.8); }
+.pcard.v2 { box-shadow: inset 0 0 0 2px #bff3ff, 0 0 14px rgba(127,246,255,.9); }
+.vTag { position: absolute; top: 3px; left: 4px; font-size: 16px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+/* owner panel extras */
+.admBox { background: rgba(255,210,63,.08); border: 2px solid rgba(255,210,63,.45); border-radius: 14px; padding: 2px 10px 8px; margin-bottom: 12px; }
+.admNote { width: 100%; font-size: 12px; font-weight: 800; opacity: .85; }
+.admOpts .btn[style*="--bc"] { box-shadow: inset 0 -4px 0 var(--bc); }
+
+.revRarity.long { font-size: clamp(26px, 6vw, 56px); }
+
 </style>
 </head>
 <body>
@@ -417,9 +437,34 @@ const RARITIES = [
   { id: 'legendary', name: 'Legendary', color: '#ffb92e', luck: 1.00, money: 40 },
   { id: 'mythical',  name: 'Mythical',  color: '#ff3d6e', luck: 2.50, money: 150 },
   { id: 'secret',    name: 'Secret',    color: 'rainbow', luck: 10.0, money: 1000 },
+  { id: 'godly',     name: 'Godly',     color: '#ff2d55', luck: 30,   money: 4000 },
+  { id: 'cosmic',    name: 'Cosmic',    color: '#8a5cff', luck: 80,   money: 15000 },
+  { id: 'celestial', name: 'Celestial', color: '#7ff6ff', luck: 200,  money: 60000 },
 ];
 // Base "1 in N" chance per rarity (before luck). Common is the fallback.
-const RARITY_ODDS = [1, 6, 45, 400, 4000, 50000, 2500000];
+// Throws give a LOT of luck (hundreds of x), so the odds are big too.
+const RARITY_ODDS = [1, 60, 450, 4000, 40000, 500000, 25000000, 250000000, 2500000000, 25000000000];
+
+/* Pet variants: any hatch can come out Gold or Diamond (luck helps a little). */
+const VARIANTS = [
+  { n: '',        icon: '',   mult: 1,  chance: 0 },
+  { n: 'Gold',    icon: '🥇', mult: 3,  chance: 1 / 25 },
+  { n: 'Diamond', icon: '💎', mult: 10, chance: 1 / 250 },
+];
+function rollVariant(luck) {
+  const k = 1 + Math.log10(Math.max(1, luck)) / 2;
+  const r = Math.random();
+  if (r < Math.min(0.05, VARIANTS[2].chance * k)) return 2;
+  if (r < Math.min(0.3, VARIANTS[1].chance * k)) return 1;
+  return 0;
+}
+// stats of an owned pet {p: id, v: variant}
+const petIncome = inst => PETS[inst.p].income * VARIANTS[inst.v || 0].mult;
+const petLuck = inst => PETS[inst.p].luck * VARIANTS[inst.v || 0].mult;
+const petSell = inst => PETS[inst.p].sell * VARIANTS[inst.v || 0].mult;
+// pet luck bonus as text: small ones in %, big ones as "+6.2Kx"
+const luckText = l => l < 10 ? '+' + Math.round(l * 100) + '%' : '+' + U.num(Math.round(l)) + 'x';
+const petName = inst => (inst.v ? VARIANTS[inst.v].n + ' ' : '') + PETS[inst.p].n;
 
 /* ---------------- Gardens ----------------
    mult      : scales pet income, harvest value, egg price
@@ -524,6 +569,58 @@ const PETS = [
   { g: 7, r: 4, n: 'Galaxy Whale',      t: 'fish',   c: 0x2b1b5a, a: 0x7ff6ff, f: ['fins', 'stars', 'big'] },
   { g: 7, r: 5, n: 'Cosmic Dragon',     t: 'quad',   c: 0x140c2a, a: 0xff7af6, f: ['wings', 'horns', 'tail', 'spikes', 'stars'] },
   { g: 7, r: 6, n: 'Rainbow Mango',     t: 'fruit',  c: 0xffb000, a: 0x5fe06a, f: ['leaf', 'halo'] },
+
+  /* ---- 50 more pets, including the new Godly, Cosmic and Celestial rarities ---- */
+  { g: 0, r: 0, n: 'Dandelion Chick',   t: 'bird',   c: 0xfff17a, a: 0xffffff, f: ['beak'] },
+  { g: 0, r: 1, n: 'Ladybug Pal',       t: 'bug',    c: 0xff3b3b, a: 0x1b1b24, f: ['shell_bug', 'antennae'] },
+  { g: 0, r: 2, n: 'Mossy Turtle',      t: 'quad',   c: 0x7ed957, a: 0x8a5a2b, f: ['shell_turtle', 'low'] },
+  { g: 0, r: 3, n: 'Honey Bear',        t: 'quad',   c: 0xd99a3d, a: 0xffd23f, f: ['ears_round', 'tail'] },
+  { g: 0, r: 4, n: 'Rainbow Butterfly', t: 'bug',    c: 0xff8fd8, a: 0x7ff6ff, f: ['wings', 'antennae', 'stars'] },
+  { g: 0, r: 7, n: 'Golden Stag',       t: 'quad',   c: 0xffd23f, a: 0xffffff, f: ['antlers', 'halo', 'mane', 'tall'] },
+  { g: 1, r: 0, n: 'Gumdrop Slime',     t: 'blob',   c: 0xff7bb0, a: 0xffffff, f: [] },
+  { g: 1, r: 1, n: 'Cocoa Bunny',       t: 'hopper', c: 0x7a4b2a, a: 0xfff6e6, f: ['ears_long'] },
+  { g: 1, r: 2, n: 'Lollipop Bird',     t: 'bird',   c: 0xff4d6d, a: 0xffffff, f: ['crest', 'beak'] },
+  { g: 1, r: 3, n: 'Ice Fox',           t: 'quad',   c: 0xcff3ff, a: 0x5fb8ff, f: ['ears_cat', 'tail_fluffy', 'crystals'] },
+  { g: 1, r: 4, n: 'Snowflake Owl',     t: 'bird',   c: 0xffffff, a: 0x9fd6ff, f: ['ears_cat', 'wings', 'beak', 'crystals'] },
+  { g: 1, r: 7, n: 'Frost Titan',       t: 'golem',  c: 0xbfe9ff, a: 0xffffff, f: ['crown', 'aurora', 'crystals'] },
+  { g: 2, r: 0, n: 'Puffball Pig',      t: 'quad',   c: 0xffb3c6, a: 0xff5d8f, f: ['ears_round', 'tail_thin', 'low'] },
+  { g: 2, r: 1, n: 'Snail Sprout',      t: 'blob',   c: 0xc8e07a, a: 0x8a5a2b, f: ['shell', 'antennae'] },
+  { g: 2, r: 2, n: 'Mushroom Moth',     t: 'bug',    c: 0xc8b6ff, a: 0xff8fd8, f: ['wings', 'antennae'] },
+  { g: 2, r: 3, n: 'Spore Fox',         t: 'quad',   c: 0xff6f3c, a: 0xffffff, f: ['ears_cat', 'cap', 'tail_fluffy'] },
+  { g: 2, r: 4, n: 'Lantern Frog',      t: 'hopper', c: 0x6fffe9, a: 0xfff17a, f: ['eyes_top', 'star'] },
+  { g: 2, r: 7, n: 'Elder Shroom',      t: 'golem',  c: 0xe0d6ff, a: 0xff6fb5, f: ['cap', 'crown', 'aurora'] },
+  { g: 3, r: 0, n: 'Dune Beetle',       t: 'bug',    c: 0xc6803f, a: 0x2b2b2b, f: ['shell_bug'] },
+  { g: 3, r: 1, n: 'Fennec Fox',        t: 'quad',   c: 0xf0cf86, a: 0xffffff, f: ['ears_long', 'tail_fluffy'] },
+  { g: 3, r: 2, n: 'Desert Tortoise',   t: 'quad',   c: 0xb88a4a, a: 0xd9a35d, f: ['shell_turtle', 'low'] },
+  { g: 3, r: 3, n: 'Sun Scorpion',      t: 'bug',    c: 0xffb000, a: 0xff5a1f, f: ['claws', 'tail_long'] },
+  { g: 3, r: 4, n: 'Pharaoh Cat',       t: 'quad',   c: 0x2b2b2b, a: 0xffd23f, f: ['ears_cat', 'headdress', 'tail'] },
+  { g: 3, r: 8, n: 'Solar Sphinx',      t: 'quad',   c: 0xfff06a, a: 0xff7af6, f: ['headdress', 'wings', 'halo', 'stars'] },
+  { g: 4, r: 0, n: 'Clownfish',         t: 'fish',   c: 0xff8a3d, a: 0xffffff, f: ['fins', 'stripes'] },
+  { g: 4, r: 1, n: 'Starfish Pal',      t: 'blob',   c: 0xff7f6e, a: 0xfff17a, f: ['star'] },
+  { g: 4, r: 2, n: 'Puffer Fish',       t: 'fish',   c: 0xfff17a, a: 0xff8a3d, f: ['spikes', 'big'] },
+  { g: 4, r: 3, n: 'Narwhal Pup',       t: 'fish',   c: 0x9fd6ff, a: 0xffffff, f: ['horn', 'fins'] },
+  { g: 4, r: 4, n: 'Coral Dragon',      t: 'quad',   c: 0xff7f6e, a: 0x7ff6ff, f: ['wings', 'crest', 'tail'] },
+  { g: 4, r: 8, n: 'Abyssal Kraken',    t: 'blob',   c: 0x2b1b5a, a: 0x7ff6ff, f: ['tentacles', 'crown', 'stars'] },
+  { g: 5, r: 0, n: 'Charcoal Bat',      t: 'bird',   c: 0x2e2626, a: 0xff6a00, f: ['wings_bat', 'ears_cat'] },
+  { g: 5, r: 1, n: 'Lava Snail',        t: 'blob',   c: 0xff5a1f, a: 0x2e2626, f: ['shell', 'drip'] },
+  { g: 5, r: 2, n: 'Fire Fox',          t: 'quad',   c: 0xff5a1f, a: 0xffd23f, f: ['ears_cat', 'tail_fluffy', 'crown_fire'] },
+  { g: 5, r: 3, n: 'Magma Beetle',      t: 'bug',    c: 0x1d1717, a: 0xff6a00, f: ['horn', 'shell_bug'] },
+  { g: 5, r: 4, n: 'Phoenix Chick',     t: 'bird',   c: 0xff3d00, a: 0xffd23f, f: ['crest', 'wings', 'tail_long', 'beak'] },
+  { g: 5, r: 8, n: 'Hellfire Wyrm',     t: 'quad',   c: 0x3a0a0a, a: 0xff3d00, f: ['wings_bat', 'horns', 'spikes', 'crown_fire', 'tail'] },
+  { g: 6, r: 0, n: 'Gem Slime',         t: 'blob',   c: 0xb98cff, a: 0xffffff, f: ['crystals'] },
+  { g: 6, r: 1, n: 'Crystal Bunny',     t: 'hopper', c: 0xe9ecff, a: 0x9b5cff, f: ['ears_long', 'crystals'] },
+  { g: 6, r: 2, n: 'Sapphire Bird',     t: 'bird',   c: 0x2f6bff, a: 0x7ff6ff, f: ['crest', 'beak', 'wings'] },
+  { g: 6, r: 3, n: 'Opal Lizard',       t: 'quad',   c: 0xffe0f0, a: 0x7ff6ff, f: ['low', 'tail', 'spikes'] },
+  { g: 6, r: 4, n: 'Quartz Golem',      t: 'golem',  c: 0xffffff, a: 0xd77bff, f: ['crystals'] },
+  { g: 6, r: 8, n: 'Void Unicorn',      t: 'quad',   c: 0x140c2a, a: 0x7ff6ff, f: ['horn', 'mane', 'wings', 'tail', 'tall', 'stars'] },
+  { g: 6, r: 9, n: 'Prism Seraph',      t: 'bird',   c: 0xffffff, a: 0x7ff6ff, f: ['wings', 'halo', 'crest', 'tail_long', 'beak'] },
+  { g: 7, r: 0, n: 'Moon Mouse',        t: 'quad',   c: 0xd8d0f0, a: 0xfff17a, f: ['ears_round', 'tail_thin'] },
+  { g: 7, r: 1, n: 'Alien Blob',        t: 'blob',   c: 0x7dff7a, a: 0x2b1b5a, f: ['antennae', 'eyes_top'] },
+  { g: 7, r: 2, n: 'Saturn Owl',        t: 'bird',   c: 0xffb000, a: 0x7a6cff, f: ['ears_cat', 'wings', 'beak'] },
+  { g: 7, r: 3, n: 'Starlight Fox',     t: 'quad',   c: 0x2b1b5a, a: 0xfff17a, f: ['ears_cat', 'tail_fluffy', 'stars'] },
+  { g: 7, r: 4, n: 'Nova Golem',        t: 'golem',  c: 0x140c2a, a: 0xff7af6, f: ['cracks', 'stars'] },
+  { g: 7, r: 7, n: 'Galaxy Golem',      t: 'golem',  c: 0x2b1b5a, a: 0xfff17a, f: ['crown', 'stars', 'aurora'] },
+  { g: 7, r: 9, n: 'Celestial Dragon',  t: 'quad',   c: 0xffffff, a: 0xfff17a, f: ['wings', 'horns', 'halo', 'mane', 'tail', 'stars'] },
 ];
 PETS.forEach((p, i) => {
   const g = GARDENS[p.g], R = RARITIES[p.r];
@@ -533,7 +630,7 @@ PETS.forEach((p, i) => {
   p.income = Math.max(1, Math.round(R.money * g.mult));      // $ per second when equipped
   p.sell = Math.round(p.income * 20);
 });
-GARDENS.forEach((g, i) => { g.pets = PETS.filter(p => p.g === i).map(p => p.id); });
+GARDENS.forEach((g, i) => { g.pets = PETS.filter(p => p.g === i).sort((a, b) => a.r - b.r).map(p => p.id); });
 
 /* ---------------- Push-up exercises (20) ----------------
    pose  : animation style in character.js
@@ -588,10 +685,11 @@ function eggStyle(lvl) { return EGG_STYLES[Math.min(EGG_STYLES.length - 1, Math.
 
 /* ---------------- Shop ---------------- */
 const SHOP = {
-  slots: [ { slots: 4, price: 1500 }, { slots: 5, price: 40000 }, { slots: 6, price: 1500000 }, { slots: 7, price: 60000000 }, { slots: 8, price: 900000000 } ],
+  // bought at the PET SLOTS sign next to the player plots
+  slots: [ { slots: 4, price: 1500 }, { slots: 5, price: 40000 }, { slots: 6, price: 1500000 }, { slots: 7, price: 60000000 }, { slots: 8, price: 900000000 },
+    { slots: 9, price: 2e10 }, { slots: 10, price: 4e11 }, { slots: 11, price: 8e12 }, { slots: 12, price: 1.5e14 } ],
   boosts: [
     { id: 'xp',    name: '2x XP Potion',    desc: 'Double push-up XP for 5 minutes',   icon: '⚡', base: 300,  secs: 300 },
-    { id: 'luck',  name: '2x Luck Potion',  desc: 'Double hatch luck for 5 minutes',   icon: '🍀', base: 500,  secs: 300 },
     { id: 'money', name: '2x Money Potion', desc: 'Double all earnings for 5 minutes', icon: '💰', base: 400,  secs: 300 },
   ],
   perks: [
@@ -693,8 +791,8 @@ const Sound = {
       case 'crack': this.noise(0.12, 0.3, 2500); this.tone(1200, 0.05, 'square', 0.08, -600); break;
       case 'hatch': {
         const r = arg || 0;
-        const base = [523, 587, 659, 698, 784, 880, 988][r];
-        const seq = r >= 4 ? [0, 4, 7, 12, 16, 19, 24] : r >= 2 ? [0, 4, 7, 12] : [0, 7, 12];
+        const base = [523, 587, 659, 698, 784, 880, 988, 1047, 1175, 1319][Math.min(9, r)];
+        const seq = r >= 7 ? [0, 4, 7, 12, 16, 19, 24, 28, 31, 36] : r >= 4 ? [0, 4, 7, 12, 16, 19, 24] : r >= 2 ? [0, 4, 7, 12] : [0, 7, 12];
         seq.forEach((st, i) => this.tone(base * Math.pow(2, st / 12), 0.3, r >= 5 ? 'sawtooth' : 'square', 0.13, 0, i * 0.07));
         this.noise(0.6, 0.15, 4000);
         break;
@@ -741,11 +839,13 @@ const Save = {
       exercises: [0], exercise: 0,
       gardens: [0], lastGarden: 0,
       pets: [], equipped: [], discovered: {}, slots: CONFIG.START_SLOTS,
-      perks: {}, boosts: { xp: 0, luck: 0, money: 0 },
+      perks: {}, boosts: { xp: 0, money: 0 },
       pads: {}, reps: 0, hatches: 0, drops: 0, bestDepth: 0,
       settings: { sound: true, music: true, shadows: true, quality: (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) ? 'medium' : 'high', sens: 1, invertY: false },
       createdAt: Date.now(), lastSave: Date.now(), tutorial: 0,
-      pos: null, owner: false, admin: null,
+      pos: null, ownerUsed: false,
+      chainOwned: false, chainOn: false,        // custom S chain (from the owner panel)
+      nextThrow: null, luckGift: null,           // gifts from the owner: forced next hatch, luck for the next throws
     };
   },
   load() {
@@ -1075,7 +1175,7 @@ class Placer {
 const LAYOUT = {
   R: 26,
   station: [-11, 7.5], drop: [11, 7.5], pen: [11.5, -9, 6],
-  plotX: [-16, -11, -6], plotZ: [-6, -11], plotSize: 4, padBtn: [-11, 12.6],
+  plotX: [-16, -11, -6], plotZ: [-6, -11], plotSize: 4, padBtn: [-11, 12.6], slotBtn: [-1.6, -10.2],
   treeAngles: [30, 50, 70, 110, 130, 150, 210, 230, 250, 290, 310, 330], treeRadius: 23,
   lamps: [[-3.4, 11], [3.4, 11], [-3.4, 18], [3.4, 18], [-16, 2.9], [16, 2.9]],
   beds: [[-17, 11], [17, 11]],
@@ -1194,6 +1294,26 @@ const World = {
     b.top.material.color.setHex(col); b.top.material.emissive.setHex(col); b.ring.material.color.setHex(col);
     if (state === 'max') this.drawSprite(b.label, [{ t: '⭐ MAX PAD', c: '#ffe14d' }, { t: PADS[tier].n, size: 40 }]);
     else this.drawSprite(b.label, [{ t: '⬆ ' + PADS[tier + 1].n, size: 40 }, { t: U.money(padPrice(tier + 1, gi)), size: 54, c: state === 'buy' ? '#7dff7a' : '#ff8f8f' }]);
+  },
+
+  setSlotButton(gi, state) {
+    const b = this.gardens[gi].slotBtn, next = SHOP.slots.find(x => x.slots > S.slots), key = S.slots + state;
+    if (b.key === key) return; b.key = key;
+    const col = state === 'max' ? 0xffd23f : state === 'buy' ? 0x5fe06a : 0xff5a5a;
+    b.top.material.color.setHex(col); b.top.material.emissive.setHex(col); b.ring.material.color.setHex(col);
+    if (!next) this.drawSprite(b.label, [{ t: '🐾 PET SLOTS', size: 40, c: '#ffe14d' }, { t: `MAX ${S.slots}`, size: 50 }]);
+    else this.drawSprite(b.label, [{ t: `🐾 ${S.slots} → ${next.slots} SLOTS`, size: 40 }, { t: U.money(next.price), size: 54, c: state === 'buy' ? '#7dff7a' : '#ff8f8f' }]);
+  },
+  // round button the player stands on and holds E (pad upgrades, pet slots)
+  holdButton(bp, i) {
+    Batch.add('cyl', bp.x, 0.12, bp.z, 2.3, 0.24, 2.3, 0, 0x2f3140, 'stone');
+    const top = this.mesh(new THREE.CylinderGeometry(0.85, 0.92, 0.22, 32), new THREE.MeshStandardMaterial({ color: 0x5fe06a, roughness: 0.35, emissive: 0x5fe06a, emissiveIntensity: 0.25 }), bp.x, 0.33, bp.z);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.4, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, toneMapped: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.set(bp.x, 0.26, bp.z); this.scene.add(ring);
+    const label = this.textSprite([{ t: '...' }, { t: '$0', size: 46 }], { w: 400, h: 150, scale: 3.4 });
+    label.position.set(bp.x, 2.6, bp.z); label.userData.far = 70; this.scene.add(label);
+    this.animated.push(t => { label.position.y = 2.6 + Math.sin(t * 2.4 + i) * 0.15; ring.material.opacity = 0.3 + Math.sin(t * 4) * 0.2; });
+    return { pos: bp, top, ring, label, key: '' };
   },
 
   /* ---------- helpers ---------- */
@@ -1656,15 +1776,17 @@ const World = {
     this.animated.push(t => { if (g.station.tier === 18) padTop.material.color.setHSL((t * 0.15) % 1, 0.8, 0.62); if (padRim.visible) padRim.material.emissiveIntensity = 0.6 + Math.sin(t * 3 + i) * 0.3; });
 
     // ---- pad upgrade button: stand on it and hold E ----
-    const bp = L(LAYOUT.padBtn[0], LAYOUT.padBtn[1]);
-    Batch.add('cyl', bp.x, 0.12, bp.z, 2.3, 0.24, 2.3, 0, 0x2f3140, 'stone');
-    const btnTop = this.mesh(new THREE.CylinderGeometry(0.85, 0.92, 0.22, 32), new THREE.MeshStandardMaterial({ color: 0x5fe06a, roughness: 0.35, emissive: 0x5fe06a, emissiveIntensity: 0.25 }), bp.x, 0.33, bp.z);
-    const btnRing = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.4, 40), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, toneMapped: false }));
-    btnRing.rotation.x = -Math.PI / 2; btnRing.position.set(bp.x, 0.26, bp.z); this.scene.add(btnRing);
-    const btnLabel = this.textSprite([{ t: 'Upgrade pad' }, { t: '$0', size: 46 }], { w: 400, h: 150, scale: 3.4 });
-    btnLabel.position.set(bp.x, 2.6, bp.z); btnLabel.userData.far = 70; this.scene.add(btnLabel);
-    this.animated.push(t => { btnLabel.position.y = 2.6 + Math.sin(t * 2.4 + i) * 0.15; btnRing.material.opacity = 0.3 + Math.sin(t * 4) * 0.2; });
-    g.padBtn = { pos: bp, top: btnTop, ring: btnRing, label: btnLabel, key: '' };
+    g.padBtn = this.holdButton(L(LAYOUT.padBtn[0], LAYOUT.padBtn[1]), i);
+    // ---- pet slot button + sign next to the player plots ----
+    g.slotBtn = this.holdButton(L(LAYOUT.slotBtn[0], LAYOUT.slotBtn[1]), i + 3);
+    {
+      const sp2 = L(LAYOUT.slotBtn[0], LAYOUT.slotBtn[1] - 2.1);
+      const post = new THREE.Group(); post.position.copy(sp2); post.rotation.y = ang; this.scene.add(post);
+      this.mesh('cyl', 0x6b4a2a, -1.2, 1.0, 0, 0.13, 2, 0.13, post); this.mesh('cyl', 0x6b4a2a, 1.2, 1.0, 0, 0.13, 2, 0.13, post);
+      const b1 = this.board('PET SLOTS', 'Hold E on the button', 0xff8fd8, 3.0, 1.2); b1.position.set(0, 1.75, 0.08); post.add(b1);
+      const b2 = b1.clone(); b2.position.set(0, 1.75, -0.08); b2.rotation.y = Math.PI; post.add(b2);
+      this.addCollider(sp2.x, sp2.z, 0.5);
+    }
     g.station.bench = this.mesh(rbKey(1, 1, 1, 0.12, 1), MAT.get('wood').clone(), 0, 0.35, 0, 1.6, 0.7, 0.9, st);
     g.station.bench.material.color.set(0x9c6b3a); g.station.bench.visible = false;
 
@@ -1957,8 +2079,8 @@ class Character {
     [-1, 1].forEach(sd => mesh(cap(0.035, 0.75), M.trim, sd * 0.43, 0.5, 0, 1, 1, 1, this.body, false).rotation.z = sd * -0.08);
     const collar = mesh(new THREE.TorusGeometry(0.16, 0.035, 8, 24), M.trim, 0, 0.96, 0, 1.15, 1, 0.75, this.body, false); collar.rotation.x = Math.PI / 2;
     const badge = new THREE.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.045 : 0.1, a = i / 10 * Math.PI * 2 + Math.PI / 2; badge[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
-    mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 24), M.band, 0, 0.66, 0.27, 1, 1, 1, this.body, false).rotation.x = Math.PI / 2 - 0.2;
-    const star = mesh(new THREE.ShapeGeometry(badge), M.white, 0, 0.665, 0.29, 1, 1, 1, this.body, false); star.rotation.x = -0.2;
+    this.badge = mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 24), M.band, 0, 0.66, 0.27, 1, 1, 1, this.body, false); this.badge.rotation.x = Math.PI / 2 - 0.2;
+    const star = this.star = mesh(new THREE.ShapeGeometry(badge), M.white, 0, 0.665, 0.29, 1, 1, 1, this.body, false); star.rotation.x = -0.2;
     // shorts + waistband
     mesh(SPH, M.pants, 0, 0.04, 0, 0.82, 0.42, 0.52, this.body);
     const belt = mesh(new THREE.TorusGeometry(0.34, 0.04, 8, 28), M.pants, 0, 0.16, 0, 1.1, 1, 0.68, this.body, false); belt.rotation.x = Math.PI / 2;
@@ -2059,6 +2181,39 @@ class Character {
     this.lastClap = 0; this.repIndex = 0;
     this.land = 0; this.wasGrounded = true; this.lastVy = 0; this.lean = 0; this.lastYaw = 0; this.accLean = 0; this.lastSpeed = 0;
     this.blinkT = 2; this.look = 0; this.lookTarget = 0; this.lookT = 3; this.lastT = 0; this.blendT = 0; this.face = 'happy';
+  }
+
+  /* ----- custom gold chain with an iced-out "S" pendant (owner cosmetic) ----- */
+  setChain(on) {
+    on = !!on;
+    if (!this.chain && !on) return;
+    if (!this.chain) {
+      const gold = new THREE.MeshStandardMaterial({ color: 0xffc83a, roughness: 0.2, metalness: 0.65, emissive: 0x5a3a00, emissiveIntensity: 0.6 });
+      const ice = new THREE.MeshStandardMaterial({ color: 0xeaffff, roughness: 0.05, metalness: 0.2, emissive: 0x7ff6ff, emissiveIntensity: 0.55 });
+      const c = this.chain = new THREE.Group();
+      // the chain: a ring of little links draped around the neck, lower at the front
+      const link = new THREE.TorusGeometry(0.027, 0.011, 5, 10);
+      const n = 34;
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2, front = Math.cos(a);
+        const x = Math.sin(a) * 0.34, z = front * 0.3 + 0.045, y = 0.95 - (front + 1) * 0.085;
+        const l = new THREE.Mesh(link, gold); l.position.set(x, y, z);
+        l.rotation.set(0.3, a + (i % 2) * Math.PI / 2, 0); c.add(l);
+      }
+      // medallion + "S" made from two arcs
+      const pend = new THREE.Group(); pend.position.set(0, 0.69, 0.35); pend.rotation.x = -0.22; c.add(pend);
+      const bail = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.008, 6, 12), gold); bail.position.y = 0.105; pend.add(bail);
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.018, 28), gold); disc.rotation.x = Math.PI / 2; pend.add(disc);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.01, 6, 28), ice); pend.add(rim);
+      const pts = [], h = 0.026, R = 0.026;
+      for (let k = 0; k <= 16; k++) { const a = Math.PI * 0.15 + k / 16 * Math.PI * 1.35; pts.push(new THREE.Vector3(Math.cos(a) * R, h + Math.sin(a) * R, 0)); }
+      for (let k = 1; k <= 16; k++) { const a = Math.PI * 0.5 - k / 16 * Math.PI * 1.35; pts.push(new THREE.Vector3(Math.cos(a) * R, -h + Math.sin(a) * R, 0)); }
+      const S = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.011, 6), ice); S.position.z = 0.014; pend.add(S);
+      c.traverse(o => { if (o.isMesh) o.castShadow = false; });
+      this.body.add(c);
+    }
+    this.chain.visible = on;
+    if (this.badge) { this.badge.visible = !on; this.star.visible = !on; }
   }
 
   /* ----- pose blending: every pose is solved directly, then eased from the previous frame ----- */
@@ -2810,9 +2965,12 @@ const PetFactory = {
   },
 
   _mat: {},
-  material(id) {
+  material(id, v = 0) {
     const p = PETS[id];
     const rough = { blob: 0.22, fish: 0.32, golem: 0.85, fruit: 0.35, bug: 0.4 }[p.t] ?? 0.58;
+    // Gold / Diamond variants: tinted, shiny and softly self-lit
+    if (v === 1) return new THREE.MeshStandardMaterial({ color: 0xffc933, roughness: 0.25, metalness: 0.6, emissive: 0x6a4500, emissiveIntensity: 0.7 });
+    if (v === 2) return new THREE.MeshStandardMaterial({ color: 0xc9f6ff, roughness: 0.06, metalness: 0.2, emissive: 0x1d6f8f, emissiveIntensity: 0.6 });
     if (p.r >= 5) return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0.05, emissive: 0x000000 });
     const k = 'b' + id;
     return this._mat[k] || (this._mat[k] = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: 0 }));
@@ -2828,11 +2986,11 @@ const PetFactory = {
   },
 
   // returns a Group (positioned/rotated by the game) containing the animated rig and rarity effects
-  create(id, scale = 1) {
+  create(id, scale = 1, v = 0) {
     const p = PETS[id], spec = this.build(id);
     const g = new THREE.Group();
     const rig = new THREE.Group(); g.add(rig);
-    const mat = this.material(id);
+    const mat = this.material(id, v);
     const mesh = (part, m, parent, shadow = true) => {
       if (!part) return null;
       const piv = new THREE.Group(); piv.position.set(...part.pivot); parent.add(piv);
@@ -2851,23 +3009,23 @@ const PetFactory = {
     const tail = mesh(spec.tail, mat, rig);
     const shadow = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.5), this.shared('shadow'));
     shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; g.add(shadow);
-    g.userData = { id, rig, main, mat, eyes, legs, wings, ears, arms, tail, shadow, floaty: spec.floaty, personality: spec.personality,
+    g.userData = { id, v, rig, main, mat, eyes, legs, wings, ears, arms, tail, shadow, floaty: spec.floaty, personality: spec.personality,
       mesh: main.children[0], lastT: null, blinkT: 1 + Math.random() * 3, act: null, actT: 0, nextAct: 2 + Math.random() * 4, ph: Math.random() * 6 };
-    const sz = (p.r >= 4 ? 1.15 : 1) * (p.t === 'golem' ? 0.9 : 1) * scale;
+    const sz = (p.r >= 7 ? 1.3 : p.r >= 4 ? 1.15 : 1) * (p.t === 'golem' ? 0.9 : 1) * scale;
     g.scale.setScalar(sz);
-    if (p.r >= 4) {
-      // sparkle stars orbit legendary+ pets; mythic and secret also get a soft glow
-      const col = RARITIES[p.r].color === 'rainbow' ? 0xffffff : new THREE.Color(RARITIES[p.r].color).getHex();
+    if (p.r >= 4 || v) {
+      // sparkle stars orbit legendary+ (and gold/diamond) pets; mythic+ also get a soft glow
+      const col = v === 1 ? 0xffd34d : v === 2 ? 0x9ff0ff : RARITIES[p.r].color === 'rainbow' ? 0xffffff : new THREE.Color(RARITIES[p.r].color).getHex();
       const spk = new THREE.Group();
-      const n = p.r >= 5 ? 6 : 4;
+      const n = p.r >= 7 ? 9 : p.r >= 5 ? 6 : 4;
       for (let k = 0; k < n; k++) {
         const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.star, color: col, transparent: true, depthWrite: false, toneMapped: false }));
         s.scale.setScalar(0.22 + (k % 2) * 0.08); const a = k / n * Math.PI * 2;
         s.position.set(Math.sin(a) * 0.85, 0.5 + (k % 3) * 0.3, Math.cos(a) * 0.85); spk.add(s);
       }
-      if (p.r >= 5) {
+      if (p.r >= 5 || v === 2) {
         const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, color: col, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-        glow.scale.setScalar(2.2); glow.position.y = 0.6; spk.add(glow); g.userData.glow = glow;
+        glow.scale.setScalar(p.r >= 7 ? 3 : 2.2); glow.position.y = 0.6; spk.add(glow); g.userData.glow = glow;
       }
       g.add(spk); g.userData.sparkles = spk;
     }
@@ -2980,12 +3138,17 @@ const PetFactory = {
     u.shadow.material.opacity = 1;
     if (u.sparkles) { u.sparkles.rotation.y = t * 1.5; u.sparkles.children.forEach((s, i) => { if (s !== u.glow) s.material.rotation = t * 2 + i; }); }
     if (u.glow) u.glow.material.opacity = 0.28 + Math.sin(t * 3) * 0.1;
-    if (p.r === 6) { u.mat.emissive.setHSL((t * 0.25 + u.id * 0.1) % 1, 0.9, 0.18); if (u.glow) u.glow.material.color.setHSL((t * 0.25) % 1, 1, 0.6); }
+    if (u.v) { if (u.v === 2) u.mat.emissive.setHSL(0.53 + Math.sin(t * 2) * 0.04, 0.8, 0.1 + Math.sin(t * 4) * 0.04); }
+    else if (p.r === 9) { u.mat.emissive.setHSL(0.5 + Math.sin(t * 1.5) * 0.08, 1, 0.16 + Math.sin(t * 3) * 0.06); if (u.glow) u.glow.material.color.setHSL(0.5 + Math.sin(t) * 0.1, 1, 0.75); }
+    else if (p.r === 8) { u.mat.emissive.setHSL(0.72 + Math.sin(t * 0.8) * 0.12, 1, 0.14); if (u.glow) u.glow.material.color.setHSL(0.72 + Math.sin(t * 0.8) * 0.12, 1, 0.6); }
+    else if (p.r === 7) u.mat.emissive.setRGB(0.3 + Math.sin(t * 4) * 0.12, 0.06, 0.02);
+    else if (p.r === 6) { u.mat.emissive.setHSL((t * 0.25 + u.id * 0.1) % 1, 0.9, 0.18); if (u.glow) u.glow.material.color.setHSL((t * 0.25) % 1, 1, 0.6); }
     else if (p.r === 5) u.mat.emissive.setRGB(0.18 + Math.sin(t * 3) * 0.08, 0.04, 0.06);
   },
 
-  thumb(id) {
-    if (this.thumbs[id]) return this.thumbs[id];
+  thumb(id, v = 0) {
+    const key = v ? id + '_' + v : id;
+    if (this.thumbs[key]) return this.thumbs[key];
     if (!this.thumbRenderer) {
       try {
         this.thumbRenderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -2998,8 +3161,9 @@ const PetFactory = {
         this.thumbCam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
       } catch (e) { return ''; }
     }
-    const g = this.create(id);
+    const g = this.create(id, 1, v);
     const u = g.userData;
+    this.animate(g, 0.6, false);
     if (u.sparkles) g.remove(u.sparkles);
     g.remove(u.shadow);
     g.scale.setScalar(1);
@@ -3013,8 +3177,8 @@ const PetFactory = {
     this.thumbRenderer.render(this.thumbScene, this.thumbCam);
     const url = this.thumbRenderer.domElement.toDataURL();
     this.thumbScene.remove(g);
-    if (PETS[id].r >= 5) u.mat.dispose();
-    this.thumbs[id] = url;
+    if (PETS[id].r >= 5 || v) u.mat.dispose();
+    this.thumbs[key] = url;
     return url;
   },
 };
@@ -3425,7 +3589,7 @@ const Drop = {
     } else if (this.phase === 'reveal') {
       const k = Math.min(1, this.t / 0.5);
       const s = (1 - Math.pow(1 - k, 3)) * 1.7 + Math.sin(this.t * 8) * 0.02 * k;
-      this.pet.scale.setScalar(s * (PETS[this.petId].r >= 4 ? 1.15 : 1));
+      this.pet.scale.setScalar(s * (PETS[this.petId].r >= 7 ? 1.3 : PETS[this.petId].r >= 4 ? 1.15 : 1));
       this.pet.rotation.y = this.camYaw + Math.PI * (1 - k) * 2 + Math.sin(t * 1.5) * 0.3;
       Game.char.root.rotation.y = Game.player.yaw;
       PetFactory.animate(this.pet, t, false);
@@ -3454,7 +3618,8 @@ const Drop = {
     this.lastLayer = 0;
     Sound.play('whoosh');
   },
-  currentLuck() { return (1 + this.depth * 0.6) * this.gifts * Game.luckMultiplier(); },
+  // throws give a LOT of luck: every metre of depth adds 8x (rarity odds are scaled up to match)
+  currentLuck() { return (1 + this.depth * 8) * this.gifts * Game.luckMultiplier(); },
   spawnGift() {
     const b = document.createElement('button');
     b.className = 'gift'; b.innerHTML = '🎁<span>2X LUCK</span>';
@@ -3482,7 +3647,7 @@ const Drop = {
     this.el.depth.textContent = this.depth.toFixed(2) + ' m';
     this.el.layer.textContent = G.layers[li][0];
     this.el.layer.style.background = G.layers[li][1];
-    this.el.luck.textContent = '+' + this.currentLuck().toFixed(1) + 'x LUCK +';
+    this.el.luck.textContent = '+' + U.num(Math.round(this.currentLuck())) + 'x LUCK +';
     if (li !== this.lastLayer) { this.lastLayer = li; this.el.layer.classList.remove('bump'); void this.el.layer.offsetWidth; this.el.layer.classList.add('bump'); Sound.tone(300 + li * 120, 0.15, 'triangle', 0.1); }
     this.dig.update(dt, this.depth, k);
     if (k >= 1 && this.t > this.fallDur + 0.5) {
@@ -3501,8 +3666,8 @@ const Drop = {
 
   burst() {
     this.phase = 'reveal'; this.t = 0;
-    const id = this.petId = Admin.roll(this.g, this.luck);
-    Net.sendHatch(id);
+    const roll = Admin.roll(this.g, this.luck), id = this.petId = roll.id, v = this.petV = roll.v;
+    Net.sendHatch(id, v);
     const pet = PETS[id], R = RARITIES[pet.r];
     Sound.play('hatch', pet.r);
     Game.shake(0.4);
@@ -3511,23 +3676,23 @@ const Drop = {
     FX.burst(this.egg.position.clone().setY(1), [0xfff6e6, GARDENS[this.g].accent], 22, 7, 0.3);
     FX.burst(this.egg.position.clone().setY(1.5), col, 30, 9, 0.18, 1.4);
     Game.scene.remove(this.egg);
-    this.pet = PetFactory.create(id);
+    this.pet = PetFactory.create(id, 1, v);
     this.pet.position.copy(this.hatchPos); this.pet.position.y = 0.4;
     this.pet.scale.setScalar(0.01);
     Game.scene.add(this.pet);
     this.rays.children.forEach(h => h.children[0].material.color.set(R.color === 'rainbow' ? 0xffffff : R.color));
     const isNew = !S.discovered[id];
-    const income = pet.income;
+    const inst = { p: id, v }, income = petIncome(inst);
     const r = this.el.reveal;
-    r.querySelector('#revRarity').textContent = (pet.r === 6 ? '✦ ' : '') + R.name.toUpperCase() + (pet.r === 6 ? ' ✦' : '');
-    r.querySelector('#revRarity').className = 'revRarity r' + pet.r;
+    r.querySelector('#revRarity').textContent = (v ? VARIANTS[v].icon + ' ' + VARIANTS[v].n.toUpperCase() + ' ' : '') + (pet.r >= 6 ? '✦ ' : '') + R.name.toUpperCase() + (pet.r >= 6 ? ' ✦' : '');
+    r.querySelector('#revRarity').className = 'revRarity r' + pet.r + (v ? ' long' : '');
     r.querySelector('#revRarity').style.color = R.color === 'rainbow' ? '' : R.color;
-    r.querySelector('#revOdds').textContent = U.odds(pet.odds) + (this.luck > 1.01 ? `  •  ${this.luck.toFixed(1)}x luck` : '');
-    r.querySelector('#revName').textContent = pet.name || pet.n;
-    r.querySelector('#revStats').textContent = `${U.money(income)}/s  •  +${Math.round(pet.luck * 100)}% luck` + (this.source === 'drop' ? `  •  ${this.depthTarget.toFixed(2)} m deep` : '');
+    r.querySelector('#revOdds').textContent = U.odds(pet.odds) + (v ? `  •  ${VARIANTS[v].n} x${VARIANTS[v].mult}` : '') + (this.luck > 1.01 ? `  •  ${U.num(Math.round(this.luck))}x luck` : '');
+    r.querySelector('#revName').textContent = petName(inst);
+    r.querySelector('#revStats').textContent = `${U.money(income)}/s  •  ${luckText(petLuck(inst))} luck` + (this.source === 'drop' ? `  •  ${this.depthTarget.toFixed(2)} m deep` : '');
     r.querySelector('#revNew').style.display = isNew ? '' : 'none';
     r.classList.add('show');
-    Game.awardPet(id);
+    Game.awardPet(id, v);
   },
 
   finish() {
@@ -3593,7 +3758,7 @@ const UI = {
     set('xpText', `+3 💪 in ${U.num(Math.max(0, need - S.xp))} XP`);
     const w = Math.min(100, S.xp / need * 100) + '%';
     if (this.hudCache.xpw !== w) { this.hudCache.xpw = w; $('xpFill').style.width = w; }
-    set('powerText', `🥚 Egg Lv ${Game.eggLevel()}  •  🍀 ${Game.luckMultiplier().toFixed(2)}x`);
+    set('powerText', `🥚 Egg Lv ${Game.eggLevel()}  •  🍀 ${(l => l >= 100 ? U.num(Math.round(l)) : l.toFixed(2))(Game.luckMultiplier())}x`);
     set('moneyText', U.money(S.money));
     set('incomeText', '+' + U.money(Game.income() * (S.boosts.money > Date.now() ? 2 : 1)) + '/s');
     const g = Game.dropGarden();
@@ -3602,6 +3767,8 @@ const UI = {
     let html = '';
     const now = Date.now();
     SHOP.boosts.forEach(b => { const left = (S.boosts[b.id] - now) / 1000; if (left > 0) html += `<div class="boost">${b.icon} ${U.time(left)}</div>`; });
+    if (S.luckGift) html += `<div class="boost">🍀 ${U.num(S.luckGift.m)}x • ${S.luckGift.left} throw${S.luckGift.left > 1 ? 's' : ''}</div>`;
+    if (S.nextThrow) html += `<div class="boost">🎯 ${S.nextThrow.v > 0 ? VARIANTS[S.nextThrow.v].icon : ''}${S.nextThrow.r >= 0 ? RARITIES[S.nextThrow.r].name : 'Gift'} next</div>`;
     if (this.hudCache.boosts !== html) { this.hudCache.boosts = html; $('boosts').innerHTML = html; }
     set('petCount', `${S.equipped.length}/${S.slots}`);
   },
@@ -3641,10 +3808,10 @@ const UI = {
   refresh() { if (this.open) this.render(); },
 
   render() {
-    const titles = { pets: '🐾 Pets', dex: '📖 Pet Dex', gardens: '🗺️ Gardens', shop: '🛒 Shop', upgrades: '🤸 Push-up Styles', pad: '⬆ Upgrade Pad', leaderboard: '🏆 Leaderboards', settings: '⚙️ Settings', admin: '👑 Owner Panel' };
+    const titles = { pets: '🐾 Pets', dex: '📖 Pet Dex', gardens: '🗺️ Gardens', shop: '🛒 Shop', upgrades: '🤸 Push-up Styles', pad: '⬆ Upgrade Pad', slots: '🐾 Pet Slots', leaderboard: '🏆 Leaderboards', settings: '⚙️ Settings', admin: '👑 Owner Panel' };
     $('modalTitle').textContent = titles[this.open];
     const tabs = {
-      shop: [['boosts', '⚡ Boosts'], ['perks', '⭐ Perks'], ['slots', '🐾 Pet Slots']],
+      shop: [['boosts', '⚡ Boosts'], ['perks', '⭐ Perks']],
       leaderboard: [['level', '💪 Strength'], ['money', 'Money'], ['pets', 'Pets'], ['xp', 'XP']],
     }[this.open];
     const tabEl = $('modalTabs');
@@ -3664,39 +3831,38 @@ const UI = {
     if (this.open === 'settings') this.bindSettings();
   },
 
-  petCard(pet, extra = '', cls = '') {
+  petCard(pet, extra = '', cls = '', v = 0) {
     const p = PETS[pet], R = RARITIES[p.r];
-    return `<div class="pcard r${p.r} ${cls}" style="--rc:${R.color === 'rainbow' ? '#fff' : R.color}">
-      <img src="${PetFactory.thumb(pet)}" alt="">
-      <div class="pname">${U.esc(p.n)}</div>
+    return `<div class="pcard r${p.r} ${v ? 'v' + v : ''} ${cls}" style="--rc:${R.color === 'rainbow' ? '#fff' : R.color}">
+      <img src="${PetFactory.thumb(pet, v)}" alt="">${v ? `<div class="vTag">${VARIANTS[v].icon}</div>` : ''}
+      <div class="pname">${U.esc(v ? VARIANTS[v].n + ' ' + p.n : p.n)}</div>
       <div class="prar">${R.name}</div>${extra}</div>`;
   },
 
   /* ---------- Pets ---------- */
   render_pets() {
-    const pets = S.pets.slice().sort((a, b) => PETS[b.p].r - PETS[a.p].r || PETS[b.p].income - PETS[a.p].income);
+    const pets = S.pets.slice().sort((a, b) => PETS[b.p].r - PETS[a.p].r || petIncome(b) - petIncome(a));
     const eq = new Set(S.equipped);
     let sel = '';
     if (this.selectedPet && S.pets.find(x => x.u === this.selectedPet)) {
       const inst = S.pets.find(x => x.u === this.selectedPet), p = PETS[inst.p], R = RARITIES[p.r];
       const on = eq.has(inst.u);
       sel = `<div class="petDetail" style="--rc:${R.color === 'rainbow' ? '#fff' : R.color}">
-        <img src="${PetFactory.thumb(inst.p)}" alt="">
-        <div class="pdInfo"><div class="pdName">${U.esc(p.n)}</div><div class="pdRar r${p.r}">${R.name} • ${GARDENS[p.g].name}</div>
-        <div class="pdStats">💰 ${U.money(p.income)}/s &nbsp; 🍀 +${Math.round(p.luck * 100)}% luck &nbsp; ${({ Playful: '🎾', Sleepy: '😴', Proud: '👑', Shy: '🙈', Hyper: '⚡' })[PetFactory.build(inst.p).personality]} ${PetFactory.build(inst.p).personality}</div>
+        <img src="${PetFactory.thumb(inst.p, inst.v || 0)}" alt="">
+        <div class="pdInfo"><div class="pdName">${inst.v ? VARIANTS[inst.v].icon + ' ' : ''}${U.esc(petName(inst))}</div><div class="pdRar r${p.r}">${R.name} • ${GARDENS[p.g].name}</div>
+        <div class="pdStats">💰 ${U.money(petIncome(inst))}/s &nbsp; 🍀 ${luckText(petLuck(inst))} luck &nbsp; ${({ Playful: '🎾', Sleepy: '😴', Proud: '👑', Shy: '🙈', Hyper: '⚡' })[PetFactory.build(inst.p).personality]} ${PetFactory.build(inst.p).personality}</div>
         <div class="pdBtns">
           <button class="btn ${on ? 'red' : 'green'}" data-act="${on ? 'unequip' : 'equip'}" data-arg="${inst.u}">${on ? 'Unequip' : 'Equip'}</button>
-          <button class="btn orange" data-act="sell" data-arg="${inst.u}" ${on ? 'disabled' : ''}>Sell ${U.money(p.sell)}</button>
+          <button class="btn orange" data-act="sell" data-arg="${inst.u}" ${on ? 'disabled' : ''}>Sell ${U.money(petSell(inst))}</button>
         </div></div></div>`;
     }
     const cards = pets.map(inst => {
-      const p = PETS[inst.p];
-      return `<div class="pwrap" data-act="select" data-arg="${inst.u}">${this.petCard(inst.p, `<div class="pstat">${U.money(p.income)}/s</div>${eq.has(inst.u) ? '<div class="eqTag">✔</div>' : ''}`, (eq.has(inst.u) ? 'eq ' : '') + (this.selectedPet === inst.u ? 'sel' : ''))}</div>`;
+      return `<div class="pwrap" data-act="select" data-arg="${inst.u}">${this.petCard(inst.p, `<div class="pstat">${U.money(petIncome(inst))}/s</div>${eq.has(inst.u) ? '<div class="eqTag">✔</div>' : ''}`, (eq.has(inst.u) ? 'eq ' : '') + (this.selectedPet === inst.u ? 'sel' : ''), inst.v || 0)}</div>`;
     }).join('');
     return `<div class="bar">
         <div class="pill">Equipped <b>${S.equipped.length}/${S.slots}</b></div>
         <div class="pill">Inventory <b>${S.pets.length}/${CONFIG.MAX_INVENTORY}</b></div>
-        <div class="pill">💰 ${U.money(Game.income())}/s • 🍀 ${Game.luckMultiplier().toFixed(2)}x</div>
+        <div class="pill">💰 ${U.money(Game.income())}/s • 🍀 ${(l => l >= 100 ? U.num(Math.round(l)) : l.toFixed(2))(Game.luckMultiplier())}x</div>
       </div>
       <div class="bar">
         <button class="btn green" data-act="equipBest">⭐ Equip Best</button>
@@ -3762,7 +3928,11 @@ const UI = {
           ${own ? '<button class="btn" disabled>Owned ✔</button>' : `<button class="btn green" data-act="perk" data-arg="${p.id}" ${S.money >= p.price ? '' : 'disabled'}>${U.money(p.price)}</button>`}</div>`;
       }).join('');
     }
-    // slots
+    return '';
+  },
+
+  /* ---------- Pet slots (opened from the PET SLOTS sign by the plots) ---------- */
+  render_slots() {
     const next = SHOP.slots.find(s => s.slots > S.slots);
     return `<p class="note">You can equip <b>${S.slots}</b> pets. Equipped pets follow you, earn money every second and boost your luck.</p>` +
       SHOP.slots.map(s => {
@@ -3828,6 +3998,7 @@ const UI = {
       <div class="set"><label>Graphics quality</label><select id="setQuality">${['low', 'medium', 'high'].map(q => `<option ${st.quality === q ? 'selected' : ''}>${q}</option>`).join('')}</select></div>
       <div class="set"><label>Camera sensitivity</label><input type="range" id="setSens" min="0.3" max="2.5" step="0.1" value="${st.sens}"></div>
       <div class="set"><label>Invert camera Y</label><button class="tog ${st.invertY ? 'on' : ''}" id="setInvert">${st.invertY ? 'ON' : 'OFF'}</button></div>
+      ${S.chainOwned ? `<div class="set"><label>⛓️ Custom S chain</label><button class="tog ${S.chainOn ? 'on' : ''}" id="setChain">${S.chainOn ? 'ON' : 'OFF'}</button></div>` : ''}
       <div class="set"><label>Server</label><span class="note" style="margin:0">${Net.statusText()}</span>${Net.online ? '<button class="btn blue" id="setHop">🔀 Switch server</button>' : ''}</div>
       <div class="set"><label>Progress</label><button class="btn blue" id="setSave">💾 Save now</button></div>
       <div class="set"><label>Backup (move progress to another device)</label><button class="btn" id="setExport">📋 Show / copy save code</button></div>
@@ -3848,6 +4019,7 @@ const UI = {
     tog('setMusic', 'music', v => Sound.setMusic(v));
     tog('setShadows', 'shadows', () => World.setQuality(st.quality, st.shadows));
     tog('setInvert', 'invertY');
+    if ($('setChain')) $('setChain').onclick = () => { S.chainOn = !S.chainOn; Game.char.setChain(S.chainOn); Net.sendInfo(); Sound.play('click'); Game.save(); this.render(); };
     $('setQuality').onchange = e => { st.quality = e.target.value; World.setQuality(st.quality, st.shadows); Game.resize(); Game.save(); };
     $('setSens').oninput = e => { st.sens = +e.target.value; };
     $('setSens').onchange = () => Game.save();
@@ -3912,6 +4084,7 @@ const UI = {
       }
       case 'useEx': S.exercise = +arg; Game.updatePushHud(); Net.sendInfo(); break;
       case 'padBuy': Game.buyPad(+arg); break;
+      case 'adm': if (Admin.on()) Admin.action(arg); return;
     }
     Game.save();
     this.render();
@@ -3922,90 +4095,188 @@ const UI = {
 /* =========================================================================
    OWNER / ADMIN PANEL
    Open the game with "?=owner" (also "?owner", "#owner" or "?role=owner") at the
-   end of the link to turn on owner mode for that browser. A 👑 ADMIN button then
-   appears in the HUD. Owner mode is stored in the save, so it stays on after a
-   reload until "Leave owner mode" is pressed.
-   Note: this is a single-player browser game with no accounts, so owner mode only
-   changes the save of the person who opened the link.
+   end of the link to turn on owner mode. A 👑 ADMIN button appears in the HUD.
+   - Owner mode only lasts for this visit: refresh or reopen the page and the panel
+     is gone (open the owner link again to get it back). Everything you got stays.
+   - Press Q to hide / show the ADMIN button (in owner mode Q does not drop; use
+     the DROP button instead).
+   - "Give to" sends money, pets, luck and the next throw to any player on the
+     servers. Gifts go through the multiplayer server.
    ========================================================================= */
 'use strict';
 
 const Admin = {
-  defaults() { return { luck: 1, speed: 1, fly: false, force: -1, xp: 1 }; },
-  on() { return !!(S && S.owner); },
-  cfg() { if (!S.admin) S.admin = this.defaults(); return S.admin; },
+  active: false,          // runtime only — never saved
+  hidden: false,
+  target: 'me',           // 'me' or another player's id
+  giftV: 0,               // variant used for pet gifts and the next-throw gift
+  _cfg: null,
+  defaults() { return { luck: 1, speed: 1, fly: false, force: -1, forceV: -1, xp: 1 }; },
+  on() { return !!(S && this.active); },
+  cfg() { return this._cfg || (this._cfg = this.defaults()); },
 
   // called once at start-up, right after the save is loaded
   checkLink() {
+    // older saves stored owner mode; it is session-only now
+    if (S.owner !== undefined || S.admin !== undefined) { delete S.owner; delete S.admin; Save.write(S); }
     let hit = false;
     try {
       const s = decodeURIComponent((location.search || '') + (location.hash || '')).toLowerCase();
       hit = /(^|[?&#=])owner(?![a-z0-9])/.test(s) && !/owner=(0|off|false|no)/.test(s);
-      if (hit) history.replaceState(null, '', location.pathname);   // hide the secret from the address bar
+      if (hit) {
+        // hide the secret from the address bar (keep any other query, e.g. ?server=)
+        const q = new URLSearchParams(location.search); [...q.keys()].forEach(k => { if (/owner|role/.test(k) || /owner/.test(q.get(k))) q.delete(k); });
+        const rest = q.toString().replace(/(^|&)=($|&)/, '');
+        history.replaceState(null, '', location.pathname + (rest ? '?' + rest : ''));
+      }
     } catch (e) { hit = false; }
-    if (hit && !S.owner) {
-      S.owner = true; this.cfg(); Save.write(S);
-      setTimeout(() => { UI.toast('👑 <b>Owner mode unlocked!</b> Tap the ADMIN button.', '#ffd23f'); Sound.play('level'); }, 900);
+    if (hit) {
+      this.active = true; S.ownerUsed = true;
+      setTimeout(() => { UI.toast('👑 <b>Owner mode on</b> for this visit. Tap ADMIN • press <b>Q</b> to hide it.', '#ffd23f'); Sound.play('level'); }, 900);
     }
     this.refreshButton();
   },
-  refreshButton() { const b = $('btnAdmin'); if (b) b.style.display = this.on() ? '' : 'none'; },
+  refreshButton() { const b = $('btnAdmin'); if (b) b.style.display = this.on() && !this.hidden ? '' : 'none'; },
+  toggleHidden() {
+    if (!this.on()) return false;
+    this.hidden = !this.hidden; this.refreshButton();
+    if (this.hidden && UI.open === 'admin') UI.close();
+    UI.toast(this.hidden ? '👑 Admin button hidden (press Q to show)' : '👑 Admin button shown');
+    return true;
+  },
 
   /* ---------- hooks used by the game ---------- */
   luck() { return this.on() ? this.cfg().luck : 1; },
   speed() { return this.on() ? this.cfg().speed : 1; },
   xpMult() { return this.on() ? this.cfg().xp : 1; },
   fly() { return this.on() && this.cfg().fly; },
-  roll(g, luck) {
-    const r = this.on() ? this.cfg().force : -1;
-    if (r < 0) return rollPet(g, luck);
+  pickOfRarity(g, r) {
     let pool = GARDENS[g].pets.filter(id => PETS[id].r === r);
     if (!pool.length) pool = PETS.map((p, i) => i).filter(i => PETS[i].r === r);
-    return pool.length ? U.pick(pool) : rollPet(g, luck);
+    return pool.length ? U.pick(pool) : -1;
+  },
+  // returns {id, v} for a hatch. A gifted "next throw" wins, then the owner's forced rarity.
+  roll(g, luck) {
+    const nt = S.nextThrow;
+    let id = -1, v = -1;
+    if (nt) {
+      if (nt.r >= 0) id = this.pickOfRarity(g, nt.r);
+      if (nt.v >= 0) v = nt.v;
+      S.nextThrow = null;
+    } else if (this.on()) {
+      const a = this.cfg();
+      if (a.force >= 0) id = this.pickOfRarity(g, a.force);
+      if (a.forceV >= 0) v = a.forceV;
+    }
+    if (id < 0) id = rollPet(g, luck);
+    if (v < 0) v = rollVariant(luck);
+    if (S.luckGift && --S.luckGift.left <= 0) S.luckGift = null;
+    return { id, v };
+  },
+
+  /* ---------- gifts ---------- */
+  targetName() { if (this.target === 'me') return 'yourself'; const o = Net.others.get(this.target); return o ? o.name : null; },
+  give(g) {
+    if (this.target === 'me') { this.receive(g, null); return; }
+    const o = Net.others.get(this.target);
+    if (!o || !Net.online) { UI.toast('⚠️ That player left the server', '#ff6b6b'); this.target = 'me'; return; }
+    Net.send({ t: 'gift', to: o.id, g });
+    UI.toast(`🎁 Sent to <b>${U.esc(o.name)}</b>: ${this.describe(g)}`, '#ffd23f');
+  },
+  describe(g) {
+    switch (g.k) {
+      case 'money': return U.money(g.n);
+      case 'pet': return `${g.v ? VARIANTS[g.v].icon + ' ' : ''}${U.esc(petName({ p: g.id, v: g.v }))}`;
+      case 'luck': return `🍀 ${U.num(g.m)}x luck for the next ${g.n} throw${g.n > 1 ? 's' : ''}`;
+      case 'next': return `🎯 next throw = ${g.v ? VARIANTS[g.v].n + ' ' : ''}${g.r >= 0 ? RARITIES[g.r].name : 'any'} pet`;
+      case 'chain': return '⛓️ the custom S chain';
+      case 'str': return `💪 +${g.n * 3} strength`;
+    }
+    return 'a gift';
+  },
+  // apply a gift (from the owner panel, maybe sent by the owner on another device)
+  receive(g, from) {
+    if (!g || typeof g !== 'object' || !S) return;
+    const num = (x, max) => Math.max(0, Math.min(max, +x || 0));
+    switch (g.k) {
+      case 'money': Game.addMoney(num(g.n, 1e18), false); Sound.play('coin'); break;
+      case 'pet': if (PETS[g.id | 0]) Game.awardPet(g.id | 0, VARIANTS[g.v | 0] ? g.v | 0 : 0); break;
+      case 'luck': S.luckGift = { m: Math.max(1, num(g.m, 1e6)), left: Math.max(1, num(g.n, 100) | 0) }; Sound.play('unlock'); break;
+      case 'next': S.nextThrow = { r: RARITIES[g.r] ? g.r | 0 : -1, v: VARIANTS[g.v] ? g.v | 0 : -1 }; Sound.play('unlock'); break;
+      case 'chain': S.chainOwned = true; S.chainOn = true; Game.char.setChain(true); Net.sendInfo(); Sound.play('level'); break;
+      case 'str': for (let n = 0; n < num(g.n, 100); n++) Game.addXp(Math.max(1, xpForLevel(S.level) - S.xp)); break;
+      default: return;
+    }
+    UI.toast(`👑 ${from ? `<b>${U.esc(from)}</b> (owner) gave you` : 'You got'} ${this.describe(g)}!`, '#ffd23f');
+    Game.save(); UI.refresh();
   },
 
   /* ---------- panel ---------- */
   render() {
     const a = this.cfg();
+    if (this.target !== 'me' && !Net.others.has(this.target)) this.target = 'me';
     const opt = (key, vals, label) => `<div class="admOpts">${vals.map(v => `<button class="btn ${a[key] === v ? 'green' : ''}" data-act="adm" data-arg="${key}:${v}">${label(v)}</button>`).join('')}</div>`;
     const row = (title, inner) => `<div class="admRow"><div class="admTitle">${title}</div>${inner}</div>`;
     const btn = (arg, text, cls = 'blue') => `<button class="btn ${cls}" data-act="adm" data-arg="${arg}">${text}</button>`;
-    const rar = [-1].concat(RARITIES.map((r, i) => i));
-    const pets = PETS.map((p, i) => ({ p, i })).sort((x, y) => y.p.r - x.p.r || x.i - y.i).map(({ p, i }) => {
-      const R = RARITIES[p.r];
-      return `<div class="pwrap" data-act="adm" data-arg="pet:${i}">${UI.petCard(i, '<div class="pstat">+ GIVE</div>')}</div>`;
-    }).join('');
-    return `<div class="admHead">👑 You are the <b>OWNER</b>. Changes apply to this save only.</div>
-      ${row('💰 Money', `<div class="admOpts">${btn('money:1e6', '+$1M', 'green')}${btn('money:1e9', '+$1B', 'green')}${btn('money:1e12', '+$1T', 'green')}${btn('money:1e15', '+$1Qa', 'green')}${btn('money:0', 'Reset to $0', 'red')}</div>`)}
-      ${row('💪 Strength', `<div class="admOpts">${btn('lvl:1', '+3 💪')}${btn('lvl:10', '+30 💪')}${btn('lvl:50', '+150 💪')}</div>`)}
+    const sel = (on, arg, text) => `<button class="btn ${on ? 'green' : ''}" data-act="adm" data-arg="${arg}">${text}</button>`;
+    const rar = RARITIES.map((r, i) => i);
+    const players = [['me', '🙋 Me']].concat([...Net.others.values()].map(o => [o.id, '👤 ' + U.esc(o.name)]));
+    const who = this.target === 'me' ? 'you' : `<b>${U.esc(this.targetName())}</b>`;
+    const pets = PETS.map((p, i) => ({ p, i })).sort((x, y) => y.p.r - x.p.r || x.i - y.i).map(({ i }) =>
+      `<div class="pwrap" data-act="adm" data-arg="pet:${i}">${UI.petCard(i, (this.giftV ? `<div class="vTag">${VARIANTS[this.giftV].icon}</div>` : '') + '<div class="pstat">+ GIVE</div>', this.giftV ? 'v' + this.giftV : '')}</div>`).join('');
+    const mine = S.nextThrow ? `<div class="admNote">Your next throw: ${this.describe({ k: 'next', ...S.nextThrow })}</div>` : '';
+    return `<div class="admHead">👑 You are the <b>OWNER</b> (this visit only — refresh and the panel is gone, your stuff stays). Press <b>Q</b> to hide the button.</div>
+      <div class="admBox">
+      ${row('🎁 Give to', `<div class="admOpts">${players.map(([id, n]) => sel(this.target === id, 'target:' + id, n)).join('')}</div>${Net.online ? '' : '<div class="admNote">Not connected to a server, so you can only give to yourself.</div>'}`)}
+      ${row('💰 Money', `<div class="admOpts">${btn('gift:money:1e6', '+$1M', 'green')}${btn('gift:money:1e9', '+$1B', 'green')}${btn('gift:money:1e12', '+$1T', 'green')}${btn('gift:money:1e15', '+$1Qa', 'green')}${this.target === 'me' ? btn('money:0', 'Reset to $0', 'red') : ''}</div>`)}
+      ${row('💪 Strength', `<div class="admOpts">${btn('gift:str:1', '+3 💪')}${btn('gift:str:10', '+30 💪')}${btn('gift:str:50', '+150 💪')}</div>`)}
+      ${row('🍀 Luck for the next throws', `<div class="admOpts">${btn('gift:luck:10:3', '10x • 3 throws')}${btn('gift:luck:100:3', '100x • 3 throws')}${btn('gift:luck:1000:1', '1,000x • 1 throw')}${btn('gift:luck:100000:1', '100,000x • 1 throw', 'orange')}</div>`)}
+      ${row('✨ Variant for gifts below', `<div class="admOpts">${VARIANTS.map((V, i) => sel(this.giftV === i, 'giftV:' + i, i ? V.icon + ' ' + V.n : 'Normal')).join('')}</div>`)}
+      ${row(`🎯 Next throw for ${who}`, `<div class="admOpts">${sel(false, 'gift:next:-1', 'Any rarity')}${rar.map(i => `<button class="btn" data-act="adm" data-arg="gift:next:${i}" style="--bc:${RARITIES[i].color === 'rainbow' ? '#ff7af6' : RARITIES[i].color}">${RARITIES[i].name}</button>`).join('')}</div>${this.target === 'me' ? mine : ''}`)}
+      ${row('⛓️ Custom S chain', `<div class="admOpts">${this.target === 'me' ? btn('chain', S.chainOn ? 'Wearing it ✔ (tap to take off)' : 'Put it on', S.chainOn ? 'green' : 'orange') : btn('gift:chain', 'Give the S chain', 'orange')}</div>`)}
+      ${row(`🐾 Give a pet to ${who}`, `<div class="admOpts">${this.target === 'me' ? btn('allPets', 'One of every pet', 'green') + btn('dexAll', 'Complete the Dex') : ''}</div>`)}
+      <div class="grid">${pets}</div>
+      </div>
+      <h3 class="secTitle">🛠️ My cheats (only for you)</h3>
       ${row('📈 XP multiplier', opt('xp', [1, 5, 25, 100], v => v + 'x'))}
       ${row('🍀 Luck multiplier', opt('luck', [1, 10, 100, 1000], v => v + 'x'))}
-      ${row('🎯 Force hatch rarity', `<div class="admOpts">${rar.map(i => `<button class="btn ${a.force === i ? 'green' : ''}" data-act="adm" data-arg="force:${i}">${i < 0 ? 'Off (normal)' : RARITIES[i].name}</button>`).join('')}</div>`)}
+      ${row('🎯 Force every hatch', `<div class="admOpts">${sel(a.force < 0, 'force:-1', 'Off (normal)')}${rar.map(i => sel(a.force === i, 'force:' + i, RARITIES[i].name)).join('')}</div>
+        <div class="admOpts">${sel(a.forceV < 0, 'forceV:-1', 'Variant: random')}${VARIANTS.map((V, i) => sel(a.forceV === i, 'forceV:' + i, i ? V.icon + ' ' + V.n : 'Normal')).join('')}</div>`)}
       ${row('🏃 Walk speed', opt('speed', [1, 1.5, 2, 3], v => v + 'x'))}
       ${row('🪽 Fly (hold Space / Jump)', btn('fly', a.fly ? 'ON' : 'OFF', a.fly ? 'green' : 'red'))}
       ${row('🔓 Unlock', `<div class="admOpts">${btn('unlockAll', 'Everything', 'green')}${btn('gardens', 'All gardens')}${btn('pads', 'Max all pads')}${btn('exercises', 'All styles')}${btn('slots', 'Max pet slots')}${btn('perks', 'All perks')}${btn('boosts', 'All boosts 1h')}</div>`)}
       ${row('🥚 Free drops', `<div class="admOpts">${btn('drop:egg', 'Drop egg here')}${btn('drop:golden', 'Drop golden egg', 'orange')}</div>`)}
-      ${row('🐾 Give pets', `<div class="admOpts">${btn('allPets', 'One of every pet', 'green')}${btn('dexAll', 'Complete the Dex')}</div>`)}
-      <div class="grid">${pets}</div>
-      ${row('🚪 Owner mode', btn('leave', 'Leave owner mode', 'red'))}`;
+      ${row('🚪 Owner mode', `<div class="admOpts">${btn('hide', 'Hide button (Q)')}${btn('leave', 'Leave owner mode', 'red')}</div>`)}`;
   },
 
   action(arg) {
-    const a = this.cfg(), [k, v] = String(arg).split(':');
+    const a = this.cfg(), parts = String(arg).split(':'), [k, v] = parts;
     switch (k) {
-      case 'money': if (+v) { Game.addMoney(+v, false); Sound.play('coin'); } else S.money = 0; break;
-      case 'lvl': for (let n = 0; n < +v; n++) Game.addXp(Math.max(1, xpForLevel(S.level) - S.xp)); break;
+      case 'target': this.target = v === 'me' ? 'me' : +v; break;
+      case 'giftV': this.giftV = +v; break;
+      case 'gift': {
+        const kind = v, x = +parts[2], y = +parts[3];
+        if (kind === 'money') this.give({ k: 'money', n: x });
+        else if (kind === 'str') this.give({ k: 'str', n: x });
+        else if (kind === 'luck') this.give({ k: 'luck', m: x, n: y });
+        else if (kind === 'next') this.give({ k: 'next', r: x, v: this.giftV });
+        else if (kind === 'chain') this.give({ k: 'chain' });
+        UI.refresh(); return;
+      }
+      case 'pet': this.give({ k: 'pet', id: +v, v: this.giftV }); Sound.play('buy'); UI.refresh(); return;
+      case 'chain': S.chainOwned = true; S.chainOn = !S.chainOn; Game.char.setChain(S.chainOn); Net.sendInfo(); break;
+      case 'money': S.money = 0; break;
       case 'xp': case 'luck': case 'speed': a[k] = +v; UI.toast(`👑 ${k} set to ${v}x`); break;
       case 'force': a.force = +v; UI.toast(+v < 0 ? '🎯 Hatches are normal again' : `🎯 Every hatch will be <b>${RARITIES[+v].name}</b>`); break;
+      case 'forceV': a.forceV = +v; break;
       case 'fly': a.fly = !a.fly; break;
       case 'gardens': GARDENS.forEach((g, i) => { if (!S.gardens.includes(i)) { S.gardens.push(i); World.setUnlocked(i, true); } }); Game.penDirty = true; break;
       case 'pads': GARDENS.forEach((G, i) => { S.pads[i] = PADS.length - 1; World.setPad(i, PADS.length - 1); }); Game.updatePushHud(); break;
       case 'exercises': S.exercises = EXERCISES.map((e, i) => i); Game.updatePushHud(); break;
       case 'slots': S.slots = Math.max(...SHOP.slots.map(s => s.slots)); Game.equipBest(true); break;
       case 'perks': SHOP.perks.forEach(p => { S.perks[p.id] = true; }); break;
-      case 'boosts': SHOP.boosts.forEach(b => { S.boosts[b.id] = Math.max(Date.now(), S.boosts[b.id]) + 3600000; }); break;
+      case 'boosts': SHOP.boosts.forEach(b => { S.boosts[b.id] = Math.max(Date.now(), S.boosts[b.id] || 0) + 3600000; }); break;
       case 'unlockAll': ['gardens', 'pads', 'exercises', 'slots', 'perks'].forEach(x => this.action(x)); UI.toast('🔓 Everything unlocked!', '#5fe06a'); Sound.play('unlock'); break;
-      case 'pet': Game.awardPet(+v); Sound.play('buy'); break;
       case 'allPets': {
         const room = CONFIG.MAX_INVENTORY - S.pets.length;
         PETS.slice(0, Math.max(0, room)).forEach((p, i) => { S.pets.push({ u: U.uid(), p: i }); S.discovered[i] = (S.discovered[i] || 0) + 1; });
@@ -4014,7 +4285,8 @@ const Admin = {
       }
       case 'dexAll': PETS.forEach((p, i) => { S.discovered[i] = S.discovered[i] || 1; }); UI.toast('📖 Dex completed!'); break;
       case 'drop': UI.close(); Game.exitPushups(); Drop.start(Game.dropGarden(), v); return;
-      case 'leave': S.owner = false; this.refreshButton(); UI.close(); UI.toast('👋 Owner mode turned off'); Game.save(); return;
+      case 'hide': this.toggleHidden(); return;
+      case 'leave': this.active = false; this._cfg = null; this.hidden = false; this.refreshButton(); UI.close(); UI.toast('👋 Owner mode turned off'); Net.sendInfo(); return;
     }
     Game.save();
     UI.refresh();
@@ -4081,15 +4353,16 @@ const Net = {
 
   info() {
     if (!S) return {};
-    const pets = S.equipped.slice(0, 3).map(u => { const p = S.pets.find(x => x.u === u); return p ? p.p : -1; }).filter(x => x >= 0);
-    return { name: S.name, str: Game.strength(), pets, ex: S.exercise, owner: !!S.owner };
+    const pets = S.equipped.slice(0, 3).map(u => { const p = S.pets.find(x => x.u === u); return p ? p.p + 1000 * (p.v || 0) : -1; }).filter(x => x >= 0);
+    return { name: S.name, str: Game.strength(), pets, ex: S.exercise, chain: !!S.chainOn, owner: Admin.on() };
   },
   sendInfo() {
     const i = this.info(), key = JSON.stringify(i);
     if (key === this.lastInfo) return; this.lastInfo = key;
     this.send({ t: 'info', ...i });
   },
-  sendHatch(pet) { if (PETS[pet].r >= 3) this.send({ t: 'hatch', pet }); },
+  // pet numbers on the wire are id + 1000 * variant
+  sendHatch(pet, v = 0) { if (PETS[pet].r >= 3 || v) this.send({ t: 'hatch', pet: pet + 1000 * v }); },
 
   onMessage(m) {
     switch (m.t) {
@@ -4107,14 +4380,15 @@ const Net = {
         break;
       }
       case 'join': this.addOther(m.p); this.refreshPlots(); this.setChip(); UI.toast(`👋 <b>${U.esc(m.p.name)}</b> joined the server`); break;
-      case 'leave': { const o = this.others.get(m.id); if (o) { UI.toast(`👋 ${U.esc(o.name)} left`); this.removeOther(o); } this.refreshPlots(); this.setChip(); break; }
-      case 'info': { const o = this.others.get(m.id); if (o) { Object.assign(o, { name: m.name, str: m.str, ex: m.ex }); this.drawTag(o); this.setPets(o, m.pets || []); this.refreshPlots(); } break; }
+      case 'leave': { const o = this.others.get(m.id); if (o) { UI.toast(`👋 ${U.esc(o.name)} left`); this.removeOther(o); } this.refreshPlots(); this.setChip(); if (UI.open === 'admin') UI.refresh(); break; }
+      case 'info': { const o = this.others.get(m.id); if (o) { Object.assign(o, { name: m.name, str: m.str, ex: m.ex }); o.char.setChain(m.chain); this.drawTag(o); this.setPets(o, m.pets || []); this.refreshPlots(); if (UI.open === 'admin') UI.refresh(); } break; }
       case 'hatch': {
-        const o = this.others.get(m.id), p = PETS[m.pet]; if (!o || !p) break;
+        const o = this.others.get(m.id), id = m.pet % 1000, v = Math.floor(m.pet / 1000), p = PETS[id]; if (!o || !p || !VARIANTS[v]) break;
         const R = RARITIES[p.r], col = R.color === 'rainbow' ? '#ff7af6' : R.color;
-        UI.toast(`🥚 <b>${U.esc(o.name)}</b> hatched a <b style="color:${col}">${R.name}</b> ${U.esc(p.n)}!`, col);
+        UI.toast(`🥚 <b>${U.esc(o.name)}</b> hatched a ${v ? VARIANTS[v].icon + ' ' : ''}<b style="color:${col}">${R.name}</b> ${U.esc(petName({ p: id, v }))}!`, col);
         break;
       }
+      case 'gift': Admin.receive(m.g, String(m.from || 'Owner')); break;
       case 'snap': {
         const now = performance.now();
         m.p.forEach(a => {
@@ -4137,15 +4411,17 @@ const Net = {
     Game.scene.add(tag);
     const o = { id: p.id, slot: p.slot, name: p.name, str: p.str, ex: p.ex || 0, char, tag, buf: [], pets: [], petIds: [], yaw: 0 };
     this.others.set(p.id, o);
+    char.setChain(p.chain);
     this.drawTag(o); this.setPets(o, p.pets || []);
+    if (UI.open === 'admin') UI.refresh();
   },
   drawTag(o) { World.drawSprite(o.tag, [{ t: o.name, size: 50 }, { t: `💪 ${U.num(o.str || 0)}`, size: 36, c: '#ffe14d' }]); },
   setPets(o, ids) {
-    ids = ids.filter(id => PETS[id]).slice(0, 3);
+    ids = ids.filter(n => PETS[n % 1000] && VARIANTS[Math.floor(n / 1000)]).slice(0, 3);
     if (ids.join() === o.petIds.join()) return;
     o.pets.forEach(g => Game.scene.remove(g));
     o.petIds = ids;
-    o.pets = ids.map(id => { const g = PetFactory.create(id, 0.75); Game.scene.add(g); return g; });
+    o.pets = ids.map(n => { const g = PetFactory.create(n % 1000, 0.75, Math.floor(n / 1000)); Game.scene.add(g); return g; });
   },
   removeOther(o) {
     Game.scene.remove(o.char.root); Game.scene.remove(o.tag);
@@ -4302,6 +4578,8 @@ const Input = {
   },
   onPress(k, e) {
     if (k === 'escape') { if (UI.open) UI.close(); else if (Game.mode === 'pushup') Game.exitPushups(); return; }
+    // owner mode: Q hides / shows the ADMIN button (drop with the DROP button instead)
+    if (k === 'q' && Admin.on() && Drop.phase !== 'meter') { Admin.toggleHidden(); return; }
     if (UI.open) return;
     if (Drop.phase === 'meter' && (k === ' ' || k === 'enter' || k === 'e' || k === 'q')) { Drop.stopMeter(); return; }
     if (Drop.phase === 'reveal' && (k === ' ' || k === 'enter' || k === 'e')) { if (Drop.t > 0.6) Drop.finish(); return; }
@@ -4340,6 +4618,7 @@ const Game = {
     this.scene = World.scene; this.camera = World.camera;
     World.setQuality(S.settings.quality, S.settings.shadows);
     this.char = new Character(this.scene);
+    this.char.setChain(S.chainOwned && S.chainOn);
     FX.init(this.scene);
     Drop.init(); UI.init(); Input.init(canvas);
     S.gardens.forEach(i => World.setUnlocked(i, true));
@@ -4372,10 +4651,10 @@ const Game = {
   },
 
   /* ---------- economy ---------- */
-  income() { return S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? PETS[p.p].income : 0); }, 0) * (S.perks.treats ? 1.25 : 1); },
+  income() { return S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? petIncome(p) : 0); }, 0) * (S.perks.treats ? 1.25 : 1); },
   luckMultiplier() {
-    const bonus = S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? PETS[p.p].luck : 0); }, 0);
-    return (1 + bonus) * (S.boosts.luck > Date.now() ? 2 : 1) * eggLuck(this.eggLevel()) * Admin.luck();
+    const bonus = S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? petLuck(p) : 0); }, 0);
+    return (1 + bonus) * eggLuck(this.eggLevel()) * Admin.luck() * (S.luckGift ? S.luckGift.m : 1);
   },
   strength() { return strengthForLevel(S.level); },
   eggLevel() { return eggLevel(S.level); },
@@ -4429,7 +4708,7 @@ const Game = {
       setTimeout(() => UI.toast(`💤 Your pets earned <b>${U.money(earned)}</b> while you were away!`, '#ffd23f'), 1200);
     }
   },
-  myScore() { return { id: 'me', name: S.name, owner: !!S.owner, level: S.level, money: Math.floor(S.totalMoney), pets: Object.keys(S.discovered).length, xp: Math.floor(S.totalXp) }; },
+  myScore() { return { id: 'me', name: S.name, owner: !!S.ownerUsed, level: S.level, money: Math.floor(S.totalMoney), pets: Object.keys(S.discovered).length, xp: Math.floor(S.totalXp) }; },
   updateBoard() {
     const me = this.myScore();
     Leaderboard.submit(me);
@@ -4447,37 +4726,39 @@ const Game = {
   },
 
   /* ---------- pets ---------- */
-  awardPet(id) {
+  awardPet(id, v = 0) {
     S.hatches++;
     const isNew = !S.discovered[id];
     S.discovered[id] = (S.discovered[id] || 0) + 1;
     const p = PETS[id], R = RARITIES[p.r];
+    const me = { p: id, v }, nm = petName(me), inc = petIncome(me);
     if (S.pets.length >= CONFIG.MAX_INVENTORY) {
-      this.addMoney(p.sell);
-      UI.toast(`🎒 Inventory full — ${p.n} sold for ${U.money(p.sell)}`, '#ff6b6b');
+      this.addMoney(petSell(me));
+      UI.toast(`🎒 Inventory full — ${nm} sold for ${U.money(petSell(me))}`, '#ff6b6b');
     } else {
       const inst = { u: U.uid(), p: id };
+      if (v) inst.v = v;
       S.pets.push(inst);
       if (S.equipped.length < S.slots) { S.equipped.push(inst.u); }
       else {
         // auto-swap if clearly better than the weakest equipped pet
         let worst = null, wv = Infinity;
-        S.equipped.forEach(u => { const q = S.pets.find(x => x.u === u); if (q && PETS[q.p].income < wv) { wv = PETS[q.p].income; worst = u; } });
-        if (worst && p.income > wv) { S.equipped[S.equipped.indexOf(worst)] = inst.u; UI.toast(`⭐ Auto-equipped ${p.n}!`, '#5fe06a'); }
+        S.equipped.forEach(u => { const q = S.pets.find(x => x.u === u); if (q && petIncome(q) < wv) { wv = petIncome(q); worst = u; } });
+        if (worst && inc > wv) { S.equipped[S.equipped.indexOf(worst)] = inst.u; UI.toast(`⭐ Auto-equipped ${nm}!`, '#5fe06a'); }
       }
     }
-    if (p.r >= 4) UI.toast(`🌟 You hatched a <b style="color:${R.color === 'rainbow' ? '#ff7af6' : R.color}">${R.name}</b> ${p.n}!`, R.color === 'rainbow' ? '#ff7af6' : R.color);
+    if (p.r >= 4 || v) UI.toast(`🌟 You hatched a ${v ? VARIANTS[v].icon + ' ' : ''}<b style="color:${R.color === 'rainbow' ? '#ff7af6' : R.color}">${R.name}</b> ${nm}!`, R.color === 'rainbow' ? '#ff7af6' : R.color);
     if (isNew) setTimeout(() => UI.toast(`📖 New Dex entry: ${p.n} (${Object.keys(S.discovered).length}/${PETS.length})`), 400);
     this.refreshPets(); this.penDirty = true; this.save();
   },
   equip(u) {
     if (S.equipped.includes(u)) return;
-    if (S.equipped.length >= S.slots) { Sound.play('error'); UI.toast(`All ${S.slots} slots are full. Unequip a pet or buy more slots in the Shop.`, '#ff6b6b'); return; }
+    if (S.equipped.length >= S.slots) { Sound.play('error'); UI.toast(`All ${S.slots} slots are full. Unequip a pet or buy more slots at the PET SLOTS sign by the plots.`, '#ff6b6b'); return; }
     S.equipped.push(u); this.refreshPets();
   },
   unequip(u) { S.equipped = S.equipped.filter(x => x !== u); this.refreshPets(); },
   equipBest(silent) {
-    const sorted = S.pets.slice().sort((a, b) => PETS[b.p].income - PETS[a.p].income || PETS[b.p].luck - PETS[a.p].luck);
+    const sorted = S.pets.slice().sort((a, b) => petIncome(b) - petIncome(a) || petLuck(b) - petLuck(a));
     S.equipped = sorted.slice(0, S.slots).map(x => x.u);
     this.refreshPets();
     if (!silent) UI.toast('⭐ Equipped your best pets!');
@@ -4485,14 +4766,14 @@ const Game = {
   sellPet(u) {
     if (S.equipped.includes(u)) return;
     const i = S.pets.findIndex(x => x.u === u); if (i < 0) return;
-    const p = PETS[S.pets[i].p];
-    S.pets.splice(i, 1); this.addMoney(p.sell); Sound.play('sell');
-    UI.toast(`Sold ${p.n} for ${U.money(p.sell)}`); this.penDirty = true;
+    const q = S.pets[i];
+    S.pets.splice(i, 1); this.addMoney(petSell(q)); Sound.play('sell');
+    UI.toast(`Sold ${petName(q)} for ${U.money(petSell(q))}`); this.penDirty = true;
   },
   sellCommons() {
     let n = 0, cash = 0;
     S.pets = S.pets.filter(x => {
-      if (PETS[x.p].r === 0 && !S.equipped.includes(x.u)) { n++; cash += PETS[x.p].sell; return false; }
+      if (PETS[x.p].r === 0 && !x.v && !S.equipped.includes(x.u)) { n++; cash += petSell(x); return false; }
       return true;
     });
     if (!n) { UI.toast('No unequipped Common pets to sell.'); return; }
@@ -4506,7 +4787,7 @@ const Game = {
     this.followers = S.equipped.map((u, i) => {
       if (keep[u]) return keep[u];
       const inst = S.pets.find(x => x.u === u);
-      const g = PetFactory.create(inst.p);
+      const g = PetFactory.create(inst.p, 1, inst.v || 0);
       g.position.copy(this.player.pos).add(new THREE.Vector3(U.rand(-2, 2), 0, U.rand(-2, 2)));
       this.scene.add(g);
       return { u, g, id: inst.p, moving: false };
@@ -4541,9 +4822,9 @@ const Game = {
       if (!near || this.penDirty) { if (pen) { pen.forEach(p => this.scene.remove(p.g)); delete this.pens[gi]; pen = null; } }
       if (near && !pen) {
         const ids = []; const seen = new Set();
-        S.pets.slice().sort((a, b) => PETS[b.p].r - PETS[a.p].r).forEach(x => { if (PETS[x.p].g === gi && !seen.has(x.p) && ids.length < 6) { seen.add(x.p); ids.push(x.p); } });
-        pen = this.pens[gi] = ids.map(id => {
-          const g = PetFactory.create(id); g.position.set(g.position.x, 0.34, 0);
+        S.pets.slice().sort((a, b) => PETS[b.p].r - PETS[a.p].r || (b.v || 0) - (a.v || 0)).forEach(x => { const k = x.p + '_' + (x.v || 0); if (PETS[x.p].g === gi && !seen.has(k) && ids.length < 6) { seen.add(k); ids.push(x); } });
+        pen = this.pens[gi] = ids.map(x => {
+          const g = PetFactory.create(x.p, 1, x.v || 0); g.position.set(g.position.x, 0.34, 0);
           const a = Math.random() * 6.28, r = Math.random() * 4;
           g.position.set(World.gardens[gi].pen.pos.x + Math.sin(a) * r, 0.34, World.gardens[gi].pen.pos.z + Math.cos(a) * r);
           this.scene.add(g);
@@ -4621,6 +4902,7 @@ const Game = {
       consider(g.drop.pos, 4, `🥚 Drop Egg Lv ${this.eggLevel()} (FREE)`, () => this.tryDrop());
       const tier = this.padTier(gi), max = tier >= PADS.length - 1;
       consider(g.padBtn.pos, 1.7, max ? '⭐ Pad is maxed' : `⬆ Hold to upgrade pad`, () => { UI.padGarden = gi; UI.show('pad'); }, false, true);
+      consider(g.slotBtn.pos, 1.7, SHOP.slots.find(x => x.slots > S.slots) ? '🐾 Hold to buy pet slots' : '⭐ Pet slots maxed', () => UI.show('slots'), false, true);
       consider(g.pen.pos, 8, '🐾 Open Pets', () => UI.show('pets'));
     });
     World.stalls.forEach(s => consider(s.pos, 3.5, { shop: '🛒 Open Shop', upgrades: '💪 Push-up Styles', gardens: '🗺️ Garden Map', dex: '📖 Pet Dex', leaderboard: '🏆 Leaderboards' }[s.action], () => UI.show(s.action)));
@@ -4796,13 +5078,15 @@ const Game = {
       if (!S.gardens.includes(gi)) return;
       const tier = this.padTier(gi), max = tier >= PADS.length - 1;
       World.setPadButton(gi, tier, max ? 'max' : S.money >= padPrice(tier + 1, gi) ? 'buy' : 'poor');
+      const ns = SHOP.slots.find(x => x.slots > S.slots);
+      World.setSlotButton(gi, !ns ? 'max' : S.money >= ns.price ? 'buy' : 'poor');
     });
   },
   // hold E (or the action button) on a pad button to open its buy menu
   updateHold(dt, it, act) {
     const held = Input.keys.e || Input.actHeld;
     const P = this.player.pos;
-    World.gardens.forEach(g => { if (g.padBtn) { const on = Math.hypot(P.x - g.padBtn.pos.x, P.z - g.padBtn.pos.z) < 1.2 && P.y < 0.5; g.padBtn.top.position.y = U.lerp(g.padBtn.top.position.y, on ? 0.22 : 0.33, Math.min(1, dt * 12)); } });
+    World.gardens.forEach(g => [g.padBtn, g.slotBtn].forEach(b => { if (b) { const on = Math.hypot(P.x - b.pos.x, P.z - b.pos.z) < 1.2 && P.y < 0.5; b.top.position.y = U.lerp(b.top.position.y, on ? 0.22 : 0.33, Math.min(1, dt * 12)); } }));
     if (!it || !it.hold || !held) { if (!held) this.holdLock = false; this.holdT = 0; act.style.setProperty('--p', '0%'); return; }
     if (this.holdLock) return;
     const now = performance.now();                  // real time, so slow devices don't need a longer hold

@@ -1,7 +1,7 @@
 # 🌱 Push-Up Gardens Simulator
 
 A colorful, smooth-shaded **3D simulator game** that runs in any modern browser on **PC, iPad and phones**.
-Play with up to 6 people per server. Do push-ups to get stronger, drop eggs deep into the ground for luck, hatch and collect **50 pets**,
+Play with up to 6 people per server. Do push-ups to get stronger, drop eggs deep into the ground for luck, hatch and collect **100 pets** (Common → Godly, Cosmic and Celestial, plus Gold 🥇 and Diamond 💎 versions),
 unlock **8 gardens** and climb the leaderboards.
 
 **Play it now:** open `index.html` in a browser. It is a single, self-contained file with Three.js built in:
@@ -36,7 +36,7 @@ no install, no internet and no server needed.
    Stop the power meter in the gold **PERFECT** zone; the egg digs through 5 soil layers. Each dig hides
    **no gift (25%), one gift (50%) or two gifts (25%)**: tap them for **2x luck** each. Then it hatches (Common → Secret).
 5. **Pets → money.** Equipped pets follow you, earn **$ every second** (even a little while offline) and add **luck**.
-6. **Save up → unlock** new gardens, potions, perks and pet slots.
+6. **Save up → unlock** new gardens, potions and perks. Buy more **pet slots (up to 12)** at the PET SLOTS sign next to the plots (hold E on its button).
 
 ## What's included
 
@@ -54,7 +54,7 @@ no install, no internet and no server needed.
   pike, hindu, superman, typewriter, one-arm, fingertip, double/triple clap, handstand, planche, cosmic one-finger).
   Pads decide XP and cash per rep; styles unlock with strength and only change the look.
 - **Economy:** money counter with income per second, free drops with an egg that levels up with you, 2x XP/Luck/Money potions, perks (Speed Sneakers,
-  Auto Push-ups, Pet Treats, Gift Magnet, Spring Boots), pet slots 3 → 8, offline earnings.
+  Auto Push-ups, Pet Treats, Gift Magnet, Spring Boots), pet slots 3 → 12 (at the sign by the plots), offline earnings.
 - **Leaderboards:** Strongest, Most Money, Most Pets and Most XP, with your rank and tier. There is also a 3D leaderboard board in the plaza.
 - **Settings:** name, sound, music, shadows, graphics quality, camera sensitivity, invert Y, save now,
   copy/load save code (backup between devices), reset progress.
@@ -71,13 +71,16 @@ https://spaghettimustache.github.io/push-up-gardens/?=owner
 ```
 
 `?owner`, `?role=owner` and `#owner` work too. The secret part is removed from the address bar, and a 👑 **ADMIN**
-button appears in the HUD (it stays after reloads until you press *Leave owner mode*). The panel can:
-add money, add levels, set XP and luck multipliers, force the rarity of every hatch, change walk speed, fly
-(hold Space / Jump), unlock all gardens, max all pads, all styles, pet slots, perks and boosts,
-drop free eggs, give any pet (or one of each) and complete the Dex.
+button appears in the HUD.
 
-> There are no accounts or servers behind the game, so owner mode is stored in the browser save. Anyone who
-> opens the owner link gets the panel for **their own** save; it cannot change other players' games.
+- **This visit only:** refresh or reopen the page and the panel is gone (everything you got stays). Open the owner link again to get it back.
+- **Q** hides / shows the ADMIN button (in owner mode Q doesn't drop; use the DROP button).
+- **Give to** any player on your server (or yourself): money, strength, luck for their next throws, their **next throw**
+  (any rarity, Normal / Gold / Diamond), any pet (Normal / Gold / Diamond) and the **custom S chain**.
+- Cheats for yourself: XP and luck multipliers, force every hatch (rarity and variant), walk speed, fly, unlock everything, free drops, complete the Dex.
+
+> There are no accounts, so the owner link is the password: anyone who has the link gets the panel. Keep it private.
+> Owner players are kept off the shared leaderboard.
 
 ### Graphics and performance
 - Rounded geometry everywhere, procedural textures (grass, cobbles, wood, bark, sand, snow, rock), filmic tone mapping,

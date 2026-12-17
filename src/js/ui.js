@@ -40,7 +40,7 @@ const UI = {
     set('xpText', `+3 💪 in ${U.num(Math.max(0, need - S.xp))} XP`);
     const w = Math.min(100, S.xp / need * 100) + '%';
     if (this.hudCache.xpw !== w) { this.hudCache.xpw = w; $('xpFill').style.width = w; }
-    set('powerText', `🥚 Egg Lv ${Game.eggLevel()}  •  🍀 ${Game.luckMultiplier().toFixed(2)}x`);
+    set('powerText', `🥚 Egg Lv ${Game.eggLevel()}  •  🍀 ${(l => l >= 100 ? U.num(Math.round(l)) : l.toFixed(2))(Game.luckMultiplier())}x`);
     set('moneyText', U.money(S.money));
     set('incomeText', '+' + U.money(Game.income() * (S.boosts.money > Date.now() ? 2 : 1)) + '/s');
     const g = Game.dropGarden();
@@ -49,6 +49,8 @@ const UI = {
     let html = '';
     const now = Date.now();
     SHOP.boosts.forEach(b => { const left = (S.boosts[b.id] - now) / 1000; if (left > 0) html += `<div class="boost">${b.icon} ${U.time(left)}</div>`; });
+    if (S.luckGift) html += `<div class="boost">🍀 ${U.num(S.luckGift.m)}x • ${S.luckGift.left} throw${S.luckGift.left > 1 ? 's' : ''}</div>`;
+    if (S.nextThrow) html += `<div class="boost">🎯 ${S.nextThrow.v > 0 ? VARIANTS[S.nextThrow.v].icon : ''}${S.nextThrow.r >= 0 ? RARITIES[S.nextThrow.r].name : 'Gift'} next</div>`;
     if (this.hudCache.boosts !== html) { this.hudCache.boosts = html; $('boosts').innerHTML = html; }
     set('petCount', `${S.equipped.length}/${S.slots}`);
   },
@@ -88,10 +90,10 @@ const UI = {
   refresh() { if (this.open) this.render(); },
 
   render() {
-    const titles = { pets: '🐾 Pets', dex: '📖 Pet Dex', gardens: '🗺️ Gardens', shop: '🛒 Shop', upgrades: '🤸 Push-up Styles', pad: '⬆ Upgrade Pad', leaderboard: '🏆 Leaderboards', settings: '⚙️ Settings', admin: '👑 Owner Panel' };
+    const titles = { pets: '🐾 Pets', dex: '📖 Pet Dex', gardens: '🗺️ Gardens', shop: '🛒 Shop', upgrades: '🤸 Push-up Styles', pad: '⬆ Upgrade Pad', slots: '🐾 Pet Slots', leaderboard: '🏆 Leaderboards', settings: '⚙️ Settings', admin: '👑 Owner Panel' };
     $('modalTitle').textContent = titles[this.open];
     const tabs = {
-      shop: [['boosts', '⚡ Boosts'], ['perks', '⭐ Perks'], ['slots', '🐾 Pet Slots']],
+      shop: [['boosts', '⚡ Boosts'], ['perks', '⭐ Perks']],
       leaderboard: [['level', '💪 Strength'], ['money', 'Money'], ['pets', 'Pets'], ['xp', 'XP']],
     }[this.open];
     const tabEl = $('modalTabs');
@@ -111,39 +113,38 @@ const UI = {
     if (this.open === 'settings') this.bindSettings();
   },
 
-  petCard(pet, extra = '', cls = '') {
+  petCard(pet, extra = '', cls = '', v = 0) {
     const p = PETS[pet], R = RARITIES[p.r];
-    return `<div class="pcard r${p.r} ${cls}" style="--rc:${R.color === 'rainbow' ? '#fff' : R.color}">
-      <img src="${PetFactory.thumb(pet)}" alt="">
-      <div class="pname">${U.esc(p.n)}</div>
+    return `<div class="pcard r${p.r} ${v ? 'v' + v : ''} ${cls}" style="--rc:${R.color === 'rainbow' ? '#fff' : R.color}">
+      <img src="${PetFactory.thumb(pet, v)}" alt="">${v ? `<div class="vTag">${VARIANTS[v].icon}</div>` : ''}
+      <div class="pname">${U.esc(v ? VARIANTS[v].n + ' ' + p.n : p.n)}</div>
       <div class="prar">${R.name}</div>${extra}</div>`;
   },
 
   /* ---------- Pets ---------- */
   render_pets() {
-    const pets = S.pets.slice().sort((a, b) => PETS[b.p].r - PETS[a.p].r || PETS[b.p].income - PETS[a.p].income);
+    const pets = S.pets.slice().sort((a, b) => PETS[b.p].r - PETS[a.p].r || petIncome(b) - petIncome(a));
     const eq = new Set(S.equipped);
     let sel = '';
     if (this.selectedPet && S.pets.find(x => x.u === this.selectedPet)) {
       const inst = S.pets.find(x => x.u === this.selectedPet), p = PETS[inst.p], R = RARITIES[p.r];
       const on = eq.has(inst.u);
       sel = `<div class="petDetail" style="--rc:${R.color === 'rainbow' ? '#fff' : R.color}">
-        <img src="${PetFactory.thumb(inst.p)}" alt="">
-        <div class="pdInfo"><div class="pdName">${U.esc(p.n)}</div><div class="pdRar r${p.r}">${R.name} • ${GARDENS[p.g].name}</div>
-        <div class="pdStats">💰 ${U.money(p.income)}/s &nbsp; 🍀 +${Math.round(p.luck * 100)}% luck &nbsp; ${({ Playful: '🎾', Sleepy: '😴', Proud: '👑', Shy: '🙈', Hyper: '⚡' })[PetFactory.build(inst.p).personality]} ${PetFactory.build(inst.p).personality}</div>
+        <img src="${PetFactory.thumb(inst.p, inst.v || 0)}" alt="">
+        <div class="pdInfo"><div class="pdName">${inst.v ? VARIANTS[inst.v].icon + ' ' : ''}${U.esc(petName(inst))}</div><div class="pdRar r${p.r}">${R.name} • ${GARDENS[p.g].name}</div>
+        <div class="pdStats">💰 ${U.money(petIncome(inst))}/s &nbsp; 🍀 ${luckText(petLuck(inst))} luck &nbsp; ${({ Playful: '🎾', Sleepy: '😴', Proud: '👑', Shy: '🙈', Hyper: '⚡' })[PetFactory.build(inst.p).personality]} ${PetFactory.build(inst.p).personality}</div>
         <div class="pdBtns">
           <button class="btn ${on ? 'red' : 'green'}" data-act="${on ? 'unequip' : 'equip'}" data-arg="${inst.u}">${on ? 'Unequip' : 'Equip'}</button>
-          <button class="btn orange" data-act="sell" data-arg="${inst.u}" ${on ? 'disabled' : ''}>Sell ${U.money(p.sell)}</button>
+          <button class="btn orange" data-act="sell" data-arg="${inst.u}" ${on ? 'disabled' : ''}>Sell ${U.money(petSell(inst))}</button>
         </div></div></div>`;
     }
     const cards = pets.map(inst => {
-      const p = PETS[inst.p];
-      return `<div class="pwrap" data-act="select" data-arg="${inst.u}">${this.petCard(inst.p, `<div class="pstat">${U.money(p.income)}/s</div>${eq.has(inst.u) ? '<div class="eqTag">✔</div>' : ''}`, (eq.has(inst.u) ? 'eq ' : '') + (this.selectedPet === inst.u ? 'sel' : ''))}</div>`;
+      return `<div class="pwrap" data-act="select" data-arg="${inst.u}">${this.petCard(inst.p, `<div class="pstat">${U.money(petIncome(inst))}/s</div>${eq.has(inst.u) ? '<div class="eqTag">✔</div>' : ''}`, (eq.has(inst.u) ? 'eq ' : '') + (this.selectedPet === inst.u ? 'sel' : ''), inst.v || 0)}</div>`;
     }).join('');
     return `<div class="bar">
         <div class="pill">Equipped <b>${S.equipped.length}/${S.slots}</b></div>
         <div class="pill">Inventory <b>${S.pets.length}/${CONFIG.MAX_INVENTORY}</b></div>
-        <div class="pill">💰 ${U.money(Game.income())}/s • 🍀 ${Game.luckMultiplier().toFixed(2)}x</div>
+        <div class="pill">💰 ${U.money(Game.income())}/s • 🍀 ${(l => l >= 100 ? U.num(Math.round(l)) : l.toFixed(2))(Game.luckMultiplier())}x</div>
       </div>
       <div class="bar">
         <button class="btn green" data-act="equipBest">⭐ Equip Best</button>
@@ -209,7 +210,11 @@ const UI = {
           ${own ? '<button class="btn" disabled>Owned ✔</button>' : `<button class="btn green" data-act="perk" data-arg="${p.id}" ${S.money >= p.price ? '' : 'disabled'}>${U.money(p.price)}</button>`}</div>`;
       }).join('');
     }
-    // slots
+    return '';
+  },
+
+  /* ---------- Pet slots (opened from the PET SLOTS sign by the plots) ---------- */
+  render_slots() {
     const next = SHOP.slots.find(s => s.slots > S.slots);
     return `<p class="note">You can equip <b>${S.slots}</b> pets. Equipped pets follow you, earn money every second and boost your luck.</p>` +
       SHOP.slots.map(s => {
@@ -275,6 +280,7 @@ const UI = {
       <div class="set"><label>Graphics quality</label><select id="setQuality">${['low', 'medium', 'high'].map(q => `<option ${st.quality === q ? 'selected' : ''}>${q}</option>`).join('')}</select></div>
       <div class="set"><label>Camera sensitivity</label><input type="range" id="setSens" min="0.3" max="2.5" step="0.1" value="${st.sens}"></div>
       <div class="set"><label>Invert camera Y</label><button class="tog ${st.invertY ? 'on' : ''}" id="setInvert">${st.invertY ? 'ON' : 'OFF'}</button></div>
+      ${S.chainOwned ? `<div class="set"><label>⛓️ Custom S chain</label><button class="tog ${S.chainOn ? 'on' : ''}" id="setChain">${S.chainOn ? 'ON' : 'OFF'}</button></div>` : ''}
       <div class="set"><label>Server</label><span class="note" style="margin:0">${Net.statusText()}</span>${Net.online ? '<button class="btn blue" id="setHop">🔀 Switch server</button>' : ''}</div>
       <div class="set"><label>Progress</label><button class="btn blue" id="setSave">💾 Save now</button></div>
       <div class="set"><label>Backup (move progress to another device)</label><button class="btn" id="setExport">📋 Show / copy save code</button></div>
@@ -295,6 +301,7 @@ const UI = {
     tog('setMusic', 'music', v => Sound.setMusic(v));
     tog('setShadows', 'shadows', () => World.setQuality(st.quality, st.shadows));
     tog('setInvert', 'invertY');
+    if ($('setChain')) $('setChain').onclick = () => { S.chainOn = !S.chainOn; Game.char.setChain(S.chainOn); Net.sendInfo(); Sound.play('click'); Game.save(); this.render(); };
     $('setQuality').onchange = e => { st.quality = e.target.value; World.setQuality(st.quality, st.shadows); Game.resize(); Game.save(); };
     $('setSens').oninput = e => { st.sens = +e.target.value; };
     $('setSens').onchange = () => Game.save();
@@ -359,6 +366,7 @@ const UI = {
       }
       case 'useEx': S.exercise = +arg; Game.updatePushHud(); Net.sendInfo(); break;
       case 'padBuy': Game.buyPad(+arg); break;
+      case 'adm': if (Admin.on()) Admin.action(arg); return;
     }
     Game.save();
     this.render();
