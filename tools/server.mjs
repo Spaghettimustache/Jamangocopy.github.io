@@ -176,7 +176,7 @@ function onConnect(sock, ip) {
     if (!me.room) return;
     if (m.t === 's' && Array.isArray(m.s) && m.s.length === 8) {
       const v = m.s.map(Number);
-      if (v.every(Number.isFinite)) { me.s = v; me.s[5] = v[5] & 7; me.s[6] = Math.max(0, Math.min(19, v[6] | 0)); }
+      if (v.every(Number.isFinite)) { me.s = v; me.s[5] = v[5] & 7; me.s[6] = Math.max(0, Math.min(99, v[6] | 0)); }
     } else if (m.t === 'info') {
       Object.assign(me, readInfo(m));
       broadcast(me.room, { t: 'info', id: me.id, name: me.name, str: me.str, pets: me.pets, ex: me.ex, chain: me.chain, owner: me.owner }, me);
@@ -198,7 +198,7 @@ function onConnect(sock, ip) {
   };
 }
 function readInfo(m) {
-  return { name: clean(m.name), str: num(m.str, 1e9), ex: Math.max(0, Math.min(19, m.ex | 0)),
+  return { name: clean(m.name), str: num(m.str, 1e9), ex: Math.max(0, Math.min(99, m.ex | 0)),
     chain: !!m.chain, owner: !!m.owner,
     pets: Array.isArray(m.pets) ? m.pets.filter(okPet).slice(0, 3) : [] };
 }

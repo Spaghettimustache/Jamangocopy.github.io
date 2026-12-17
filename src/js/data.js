@@ -32,9 +32,9 @@ const RARITIES = [
   { id: 'legendary', name: 'Legendary', color: '#ffb92e', luck: 1.00, money: 40 },
   { id: 'mythical',  name: 'Mythical',  color: '#ff3d6e', luck: 2.50, money: 150 },
   { id: 'secret',    name: 'Secret',    color: 'rainbow', luck: 10.0, money: 1000 },
-  { id: 'godly',     name: 'Godly',     color: '#ff2d55', luck: 30,   money: 4000 },
-  { id: 'cosmic',    name: 'Cosmic',    color: '#8a5cff', luck: 80,   money: 15000 },
-  { id: 'celestial', name: 'Celestial', color: '#7ff6ff', luck: 200,  money: 60000 },
+  { id: 'godly',     name: 'Godly',     color: '#ff2d55', luck: 15,   money: 4000 },
+  { id: 'cosmic',    name: 'Cosmic',    color: '#8a5cff', luck: 22,   money: 15000 },
+  { id: 'celestial', name: 'Celestial', color: '#7ff6ff', luck: 30,   money: 60000 },
 ];
 // Base "1 in N" chance per rarity (before luck). Common is the fallback.
 // Throws give a LOT of luck (hundreds of x), so the odds are big too.
@@ -252,9 +252,30 @@ const EXERCISES = [
   { n: 'Handstand Push-ups',   pose: 'handstand', level: 58, price: 240000000,  xp: 10946, cash: 4181,  speed: 1.4 },
   { n: 'Planche Push-ups',     pose: 'planche',   level: 64, price: 600000000,  xp: 17711, cash: 6765,  speed: 1.5 },
   { n: 'Cosmic One-Finger',    pose: 'cosmic',    level: 70, price: 1500000000, xp: 28657, cash: 10946, speed: 1.8 },
+  // ---- 20 more styles for strong players (styles are for looks + bragging; the pad decides XP) ----
+  { n: 'Staggered Push-ups',      pose: 'staggered', level: 76,  speed: 1.6 },
+  { n: 'Knuckle Push-ups',        pose: 'knuckle',   level: 82,  speed: 1.7 },
+  { n: 'Shoulder Tap Push-ups',   pose: 'tap',       level: 88,  speed: 1.2 },
+  { n: 'Hand-Release Push-ups',   pose: 'release',   level: 95,  speed: 1.3 },
+  { n: 'One-Leg Push-ups',        pose: 'oneleg',    level: 102, speed: 1.6 },
+  { n: 'Pseudo Planche Push-ups', pose: 'pseudo',    level: 110, speed: 1.5 },
+  { n: 'Super Wide Push-ups',     pose: 'superwide', level: 118, speed: 1.6 },
+  { n: 'Explosive Push-ups',      pose: 'explosive', level: 126, speed: 1.4 },
+  { n: 'Quad Clap Push-ups',      pose: 'clap4',     level: 135, speed: 1.2 },
+  { n: 'Behind-the-Back Clap',    pose: 'backclap',  level: 145, speed: 1.3 },
+  { n: 'Archer One-Leg',          pose: 'archerleg', level: 155, speed: 1.5 },
+  { n: '⚡ Thunder Push-ups',      pose: 'thunder',   level: 165, speed: 1.6 },
+  { n: '🐉 Dragon Push-ups',       pose: 'dragon',    level: 175, speed: 1.4 },
+  { n: '🗿 Titan One-Arm',         pose: 'titan',     level: 185, speed: 1.7 },
+  { n: '🌌 Galaxy Handstand',      pose: 'galaxyhs',  level: 196, speed: 1.5 },
+  { n: '🔥 Phoenix Push-ups',      pose: 'phoenix',   level: 207, speed: 1.4 },
+  { n: '🕳️ Void Planche',          pose: 'voidpl',    level: 218, speed: 1.6 },
+  { n: '✨ Celestial Clap',         pose: 'celclap',   level: 229, speed: 1.5 },
+  { n: '♾️ Infinity Push-ups',     pose: 'infinity',  level: 240, speed: 1.4 },
+  { n: '👑 Ultimate One-Finger',   pose: 'ultimate',  level: 255, speed: 2.0 },
 ];
 
-/* ---------------- Push-up pads (20 tiers per garden) ----------------
+/* ---------------- Push-up pads (50 tiers per garden) ----------------
    Upgrading changes the PAD of that garden's push-up area (not your push-up style).
    Bought at the glowing button next to the pad: stand on it and hold E.            */
 const PADS = [
@@ -263,7 +284,28 @@ const PADS = [
   ['Gold Pad', 0xffd23f, 0xb07a00], ['Platinum Pad', 0xe8f4ff, 0x8fb8d8], ['Emerald Pad', 0x2fd18b, 0x0f6b45], ['Ruby Pad', 0xff3d6e, 0x7a0f2a],
   ['Sapphire Pad', 0x2f6bff, 0x0f2a7a], ['Diamond Pad', 0xbffcff, 0x5fb8ff], ['Obsidian Pad', 0x2a1f3a, 0xb15cff], ['Lava Pad', 0xff5a1f, 0x3a1a10],
   ['Crystal Pad', 0xd77bff, 0x7ff6ff], ['Galaxy Pad', 0x3a1f7a, 0xff7af6], ['Rainbow Pad', 0xffffff, 0xff7af6], ['Cosmic Pad', 0x140c2a, 0x7ff6ff],
-].map(([n, top, base], i) => ({ n, top, base, xp: EXERCISES[i].xp, cash: EXERCISES[i].cash, price: EXERCISES[i].price, glow: i >= 9 }));
+  ['Neon Pad', 0x39ff14, 0x0a2a0a], ['Thunder Pad', 0xffe14d, 0x2a2a5a], ['Frost Pad', 0xdff8ff, 0x5fb8ff], ['Magma Core Pad', 0xff3d00, 0x1a0500],
+  ['Jade Pad', 0x00a86b, 0x004d2e], ['Amethyst Pad', 0x9966cc, 0x3d1f66], ['Titanium Pad', 0xc8ccd4, 0x50545c], ['Meteor Pad', 0x6b4a3a, 0xff7a1a],
+  ['Aurora Pad', 0x7dffb0, 0x7a5cff], ['Nebula Pad', 0xff5ab4, 0x2a1050], ['Plasma Pad', 0x00e5ff, 0xff00d4], ['Phoenix Pad', 0xff7a00, 0xffd23f],
+  ['Dragon Scale Pad', 0x2fb14a, 0x7a0f0f], ['Void Pad', 0x0a0614, 0x6a3cff], ['Starlight Pad', 0xfff6c8, 0x3a3a7a], ['Solar Pad', 0xffb000, 0xff3d00],
+  ['Lunar Pad', 0xe8e8f0, 0x5a5a7a], ['Comet Pad', 0x9fe8ff, 0x1a3a7a], ['Quantum Pad', 0x00ffcc, 0x14002a], ['Prism Pad', 0xffffff, 0x7ff6ff, 1],
+  ['Black Hole Pad', 0x000000, 0xff7a00], ['Supernova Pad', 0xfff06a, 0xff2d55], ['Infinity Pad', 0xffffff, 0xb15cff, 1], ['Godly Pad', 0xff2d55, 0xffd23f],
+  ['Celestial Pad', 0xc9f6ff, 0xffffff], ['Mythic Pad', 0xff3d6e, 0x7a0f2a], ['Eternal Pad', 0xfff6e6, 0xb07a00], ['Omega Pad', 0x7a00ff, 0x00ffcc],
+  ['Universe Pad', 0x0a0a2a, 0xff7af6, 1], ['Ultimate Pad', 0xffffff, 0xffd23f, 1],
+].map(([n, top, base, rainbow], i) => {
+  // the first 20 tiers follow the old values; after that each tier gives ~1.35x more and costs ~2.2x more
+  const e = EXERCISES[Math.min(i, 19)], k = Math.max(0, i - 19);
+  return { n, top, base, rainbow: !!rainbow || i === 18, xp: Math.round(e.xp * Math.pow(1.35, k)), cash: Math.round(e.cash * Math.pow(1.35, k)),
+    price: Math.round(e.price * Math.pow(2.2, k)), glow: i >= 9 };
+});
+
+/* ---------------- Rebirth ----------------
+   Max out a pad far enough and pay to rebirth: money and pads reset, but every rebirth
+   multiplies push-up XP and cash forever (pets, gardens, strength and styles are kept). */
+const REBIRTH_MAX = 50;
+function rebirthNeed(n) { return Math.min(PADS.length - 1, 14 + n * 3); }        // pad tier needed (in any garden)
+function rebirthPrice(n) { return Math.round(5e8 * Math.pow(9, n)); }
+function rebirthMult(n) { return 1 + n * 0.75; }                              // XP and cash from push-ups
 // price of a pad tier in a garden (later gardens give more XP, so their pads cost more)
 function padPrice(tier, gi) { return Math.round(PADS[tier].price * Math.pow(GARDENS[gi].xpMult, 1.6)); }
 

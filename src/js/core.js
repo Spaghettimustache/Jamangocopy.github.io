@@ -12,7 +12,7 @@ const U = {
   money(n) {
     n = Math.floor(n);
     if (n < 1000) return '$' + n;
-    const s = ['K', 'M', 'B', 'T', 'Qa', 'Qi'];
+    const s = ['K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
     let i = -1;
     while (n >= 1000 && i < s.length - 1) { n /= 1000; i++; }
     return '$' + (n >= 100 ? n.toFixed(0) : n >= 10 ? n.toFixed(1) : n.toFixed(2)).replace(/\.0+$/, '') + s[i];
@@ -125,7 +125,7 @@ const Save = {
       gardens: [0], lastGarden: 0,
       pets: [], equipped: [], discovered: {}, slots: CONFIG.START_SLOTS,
       perks: {}, boosts: { xp: 0, money: 0 },
-      pads: {}, reps: 0, hatches: 0, drops: 0, bestDepth: 0,
+      pads: {}, rebirths: 0, reps: 0, hatches: 0, drops: 0, bestDepth: 0,
       settings: { sound: true, music: true, shadows: true, quality: (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) ? 'medium' : 'high', sens: 1, invertY: false },
       createdAt: Date.now(), lastSave: Date.now(), tutorial: 0,
       pos: null, ownerUsed: false,

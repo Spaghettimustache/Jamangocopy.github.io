@@ -187,6 +187,21 @@ const Game = {
     UI.toast(`💪 <b>${PADS[tier + 1].n}</b> installed! +${U.num(Math.round(PADS[tier + 1].xp * GARDENS[gi].xpMult))} XP per rep`, '#5fe06a');
     this.updatePushHud(); this.save();
   },
+  // rebirth: reset money and pads for a permanent push-up XP/cash multiplier
+  canRebirth() {
+    const n = S.rebirths || 0, best = Math.max(0, ...GARDENS.map((g, i) => this.padTier(i)));
+    return { n, best, need: rebirthNeed(n), price: rebirthPrice(n), ok: n < REBIRTH_MAX && best >= rebirthNeed(n) && S.money >= rebirthPrice(n) };
+  },
+  rebirth() {
+    const r = this.canRebirth(); if (!r.ok) { Sound.play('error'); return; }
+    if (this.mode === 'pushup') this.exitPushups();
+    S.rebirths = r.n + 1; S.money = 0; S.pads = {};
+    GARDENS.forEach((G, i) => World.setPad(i, 0));
+    UI.close(); this.updatePushHud(); this.save(); Net.sendInfo();
+    Sound.play('level'); this.shake(0.5);
+    FX.burst(this.player.pos.clone().setY(1.5), [0xffd23f, 0xff7af6, 0x7ff6ff, 0xffffff], 60, 10, 0.25, 1.6);
+    UI.toast(`🔁 <b>REBIRTH ${S.rebirths}!</b> Push-ups now give <b>${rebirthMult(S.rebirths)}x</b> XP and cash forever.`, '#ffd23f');
+  },
   addMoney(n, track = true) { S.money += n; if (track) S.totalMoney += n; },
   spend(n) {
     if (S.money < n) { Sound.play('error'); UI.toast(`❌ You need ${U.money(n - S.money)} more!`, '#ff6b6b'); return false; }
@@ -194,13 +209,17 @@ const Game = {
   },
   addXp(n) {
     S.xp += n; S.totalXp += n;
-    let leveled = false;
-    while (S.xp >= xpForLevel(S.level)) {
-      S.xp -= xpForLevel(S.level); S.level++; leveled = true;
-      const reward = Math.round(20 * S.level * Math.pow(GARDENS[Math.max(...S.gardens)].mult, 0.7));
+    let leveled = false, reward = 0, cnt = 0;
+    const startLevel = S.level, gm = Math.pow(GARDENS[Math.max(...S.gardens)].mult, 0.7);
+    // big reps can give many levels at once: add them all, then celebrate once
+    while (S.xp >= xpForLevel(S.level) && cnt < 100000) {
+      S.xp -= xpForLevel(S.level); S.level++; leveled = true; cnt++;
+      reward += Math.round(20 * S.level * gm);
+    }
+    if (leveled) {
       this.addMoney(reward);
       UI.levelUp(S.level, reward);
-      const oldEgg = eggLevel(S.level - 1), newEgg = eggLevel(S.level);
+      const oldEgg = eggLevel(startLevel), newEgg = eggLevel(S.level);
       if (newEgg > oldEgg) setTimeout(() => UI.toast(`🥚 Your egg leveled up to <b>Lv ${newEgg}</b>! (${eggStyle(newEgg)[0]} egg, ${eggLuck(newEgg).toFixed(2)}x luck)`, '#ffd23f'), 1500);
       this.unlockStyles(false);
     }
@@ -484,8 +503,9 @@ const Game = {
         ps.phase = 0; ps.active = false; ps.reps++; this.char.repIndex++;
         S.reps++;
         const G = GARDENS[ps.garden], pad = PADS[this.padTier(ps.garden)];
-        const xp = Math.round(pad.xp * G.xpMult * (S.boosts.xp > Date.now() ? 2 : 1));
-        const cash = pad.cash * G.xpMult * (S.boosts.money > Date.now() ? 2 : 1);
+        const rb = rebirthMult(S.rebirths || 0);
+        const xp = Math.round(pad.xp * G.xpMult * rb * (S.boosts.xp > Date.now() ? 2 : 1));
+        const cash = Math.round(pad.cash * G.xpMult * rb * (S.boosts.money > Date.now() ? 2 : 1));
         this.addMoney(cash);
         this.addXp(xp * Admin.xpMult());
         Sound.play('rep');
@@ -508,6 +528,12 @@ const Game = {
     if (!on) { this.cam.focus = null; const q = UI.queued || []; UI.queued = []; q.forEach(([m, c], i) => setTimeout(() => UI.toast(m, c), i * 350)); }
   },
   camFocus(target, yaw, dist) { this.cam.focus = { target, yaw, dist }; },
+  // swing the camera to your front for a moment (used when you put the S chain on)
+  showOff(secs = 3.5) {
+    if (this.mode !== 'walk' || Drop.active) return;
+    this.camFocus(this.player.pos.clone().setY(1.75), this.player.yaw, 3.6);
+    clearTimeout(this.showT); this.showT = setTimeout(() => { if (this.cam.focus && !Drop.active) this.cam.focus = null; }, secs * 1000);
+  },
   shake(a) { this.cam.shake = Math.max(this.cam.shake, a); },
 
   collide(p) {

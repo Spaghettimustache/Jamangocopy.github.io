@@ -109,7 +109,7 @@ const Admin = {
       case 'pet': if (PETS[g.id | 0]) Game.awardPet(g.id | 0, VARIANTS[g.v | 0] ? g.v | 0 : 0); break;
       case 'luck': S.luckGift = { m: Math.max(1, num(g.m, 1e6)), left: Math.max(1, num(g.n, 100) | 0) }; Sound.play('unlock'); break;
       case 'next': S.nextThrow = { r: RARITIES[g.r] ? g.r | 0 : -1, v: VARIANTS[g.v] ? g.v | 0 : -1 }; Sound.play('unlock'); break;
-      case 'chain': S.chainOwned = true; S.chainOn = true; Game.char.setChain(true); Net.sendInfo(); Sound.play('level'); break;
+      case 'chain': S.chainOwned = true; S.chainOn = true; Game.char.setChain(true); Net.sendInfo(); Sound.play('level'); UI.close(); setTimeout(() => Game.showOff(), 300); break;
       case 'str': for (let n = 0; n < num(g.n, 100); n++) Game.addXp(Math.max(1, xpForLevel(S.level) - S.xp)); break;
       default: return;
     }
@@ -170,7 +170,9 @@ const Admin = {
         UI.refresh(); return;
       }
       case 'pet': this.give({ k: 'pet', id: +v, v: this.giftV }); Sound.play('buy'); UI.refresh(); return;
-      case 'chain': S.chainOwned = true; S.chainOn = !S.chainOn; Game.char.setChain(S.chainOn); Net.sendInfo(); break;
+      case 'chain': S.chainOwned = true; S.chainOn = !S.chainOn; Game.char.setChain(S.chainOn); Net.sendInfo();
+        if (S.chainOn) { UI.close(); Game.showOff(); UI.toast('⛓️ S chain on! It stays on — turn it off in Settings or here.', '#ffd23f'); Game.save(); return; }
+        break;
       case 'money': S.money = 0; break;
       case 'xp': case 'luck': case 'speed': a[k] = +v; UI.toast(`👑 ${k} set to ${v}x`); break;
       case 'force': a.force = +v; UI.toast(+v < 0 ? '🎯 Hatches are normal again' : `🎯 Every hatch will be <b>${RARITIES[+v].name}</b>`); break;

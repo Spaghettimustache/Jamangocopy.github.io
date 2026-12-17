@@ -308,6 +308,11 @@ body.cine #netChip, body.pushing #netChip { display: none; }
 
 .revRarity.long { font-size: clamp(26px, 6vw, 56px); }
 
+/* rebirth box in the pad menu */
+.rebirth { background: linear-gradient(135deg, rgba(255,210,63,.18), rgba(255,122,246,.18)); border: 2px solid rgba(255,210,63,.6); border-radius: 14px; padding: 10px 12px; margin: 12px 0; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.rebirth span { font-size: 12px; opacity: .9; }
+.lvlBadge .rb { display: block; font-size: 10px; color: #ffe14d; }
+
 </style>
 </head>
 <body>
@@ -317,7 +322,7 @@ body.cine #netChip, body.pushing #netChip { display: none; }
 
 <div id="hud">
   <div id="playerBox">
-    <div class="lvlBadge str"><small>💪 STRENGTH</small><b id="lvlNum">3</b></div>
+    <div class="lvlBadge str"><small>💪 STRENGTH</small><b id="lvlNum">3</b><i id="rbNum" class="rb"></i></div>
     <div class="xpWrap">
       <div class="xpBar"><div id="xpFill"></div><div id="xpText">0 / 12 XP</div></div>
       <div id="powerText"></div>
@@ -437,9 +442,9 @@ const RARITIES = [
   { id: 'legendary', name: 'Legendary', color: '#ffb92e', luck: 1.00, money: 40 },
   { id: 'mythical',  name: 'Mythical',  color: '#ff3d6e', luck: 2.50, money: 150 },
   { id: 'secret',    name: 'Secret',    color: 'rainbow', luck: 10.0, money: 1000 },
-  { id: 'godly',     name: 'Godly',     color: '#ff2d55', luck: 30,   money: 4000 },
-  { id: 'cosmic',    name: 'Cosmic',    color: '#8a5cff', luck: 80,   money: 15000 },
-  { id: 'celestial', name: 'Celestial', color: '#7ff6ff', luck: 200,  money: 60000 },
+  { id: 'godly',     name: 'Godly',     color: '#ff2d55', luck: 15,   money: 4000 },
+  { id: 'cosmic',    name: 'Cosmic',    color: '#8a5cff', luck: 22,   money: 15000 },
+  { id: 'celestial', name: 'Celestial', color: '#7ff6ff', luck: 30,   money: 60000 },
 ];
 // Base "1 in N" chance per rarity (before luck). Common is the fallback.
 // Throws give a LOT of luck (hundreds of x), so the odds are big too.
@@ -657,9 +662,30 @@ const EXERCISES = [
   { n: 'Handstand Push-ups',   pose: 'handstand', level: 58, price: 240000000,  xp: 10946, cash: 4181,  speed: 1.4 },
   { n: 'Planche Push-ups',     pose: 'planche',   level: 64, price: 600000000,  xp: 17711, cash: 6765,  speed: 1.5 },
   { n: 'Cosmic One-Finger',    pose: 'cosmic',    level: 70, price: 1500000000, xp: 28657, cash: 10946, speed: 1.8 },
+  // ---- 20 more styles for strong players (styles are for looks + bragging; the pad decides XP) ----
+  { n: 'Staggered Push-ups',      pose: 'staggered', level: 76,  speed: 1.6 },
+  { n: 'Knuckle Push-ups',        pose: 'knuckle',   level: 82,  speed: 1.7 },
+  { n: 'Shoulder Tap Push-ups',   pose: 'tap',       level: 88,  speed: 1.2 },
+  { n: 'Hand-Release Push-ups',   pose: 'release',   level: 95,  speed: 1.3 },
+  { n: 'One-Leg Push-ups',        pose: 'oneleg',    level: 102, speed: 1.6 },
+  { n: 'Pseudo Planche Push-ups', pose: 'pseudo',    level: 110, speed: 1.5 },
+  { n: 'Super Wide Push-ups',     pose: 'superwide', level: 118, speed: 1.6 },
+  { n: 'Explosive Push-ups',      pose: 'explosive', level: 126, speed: 1.4 },
+  { n: 'Quad Clap Push-ups',      pose: 'clap4',     level: 135, speed: 1.2 },
+  { n: 'Behind-the-Back Clap',    pose: 'backclap',  level: 145, speed: 1.3 },
+  { n: 'Archer One-Leg',          pose: 'archerleg', level: 155, speed: 1.5 },
+  { n: '⚡ Thunder Push-ups',      pose: 'thunder',   level: 165, speed: 1.6 },
+  { n: '🐉 Dragon Push-ups',       pose: 'dragon',    level: 175, speed: 1.4 },
+  { n: '🗿 Titan One-Arm',         pose: 'titan',     level: 185, speed: 1.7 },
+  { n: '🌌 Galaxy Handstand',      pose: 'galaxyhs',  level: 196, speed: 1.5 },
+  { n: '🔥 Phoenix Push-ups',      pose: 'phoenix',   level: 207, speed: 1.4 },
+  { n: '🕳️ Void Planche',          pose: 'voidpl',    level: 218, speed: 1.6 },
+  { n: '✨ Celestial Clap',         pose: 'celclap',   level: 229, speed: 1.5 },
+  { n: '♾️ Infinity Push-ups',     pose: 'infinity',  level: 240, speed: 1.4 },
+  { n: '👑 Ultimate One-Finger',   pose: 'ultimate',  level: 255, speed: 2.0 },
 ];
 
-/* ---------------- Push-up pads (20 tiers per garden) ----------------
+/* ---------------- Push-up pads (50 tiers per garden) ----------------
    Upgrading changes the PAD of that garden's push-up area (not your push-up style).
    Bought at the glowing button next to the pad: stand on it and hold E.            */
 const PADS = [
@@ -668,7 +694,28 @@ const PADS = [
   ['Gold Pad', 0xffd23f, 0xb07a00], ['Platinum Pad', 0xe8f4ff, 0x8fb8d8], ['Emerald Pad', 0x2fd18b, 0x0f6b45], ['Ruby Pad', 0xff3d6e, 0x7a0f2a],
   ['Sapphire Pad', 0x2f6bff, 0x0f2a7a], ['Diamond Pad', 0xbffcff, 0x5fb8ff], ['Obsidian Pad', 0x2a1f3a, 0xb15cff], ['Lava Pad', 0xff5a1f, 0x3a1a10],
   ['Crystal Pad', 0xd77bff, 0x7ff6ff], ['Galaxy Pad', 0x3a1f7a, 0xff7af6], ['Rainbow Pad', 0xffffff, 0xff7af6], ['Cosmic Pad', 0x140c2a, 0x7ff6ff],
-].map(([n, top, base], i) => ({ n, top, base, xp: EXERCISES[i].xp, cash: EXERCISES[i].cash, price: EXERCISES[i].price, glow: i >= 9 }));
+  ['Neon Pad', 0x39ff14, 0x0a2a0a], ['Thunder Pad', 0xffe14d, 0x2a2a5a], ['Frost Pad', 0xdff8ff, 0x5fb8ff], ['Magma Core Pad', 0xff3d00, 0x1a0500],
+  ['Jade Pad', 0x00a86b, 0x004d2e], ['Amethyst Pad', 0x9966cc, 0x3d1f66], ['Titanium Pad', 0xc8ccd4, 0x50545c], ['Meteor Pad', 0x6b4a3a, 0xff7a1a],
+  ['Aurora Pad', 0x7dffb0, 0x7a5cff], ['Nebula Pad', 0xff5ab4, 0x2a1050], ['Plasma Pad', 0x00e5ff, 0xff00d4], ['Phoenix Pad', 0xff7a00, 0xffd23f],
+  ['Dragon Scale Pad', 0x2fb14a, 0x7a0f0f], ['Void Pad', 0x0a0614, 0x6a3cff], ['Starlight Pad', 0xfff6c8, 0x3a3a7a], ['Solar Pad', 0xffb000, 0xff3d00],
+  ['Lunar Pad', 0xe8e8f0, 0x5a5a7a], ['Comet Pad', 0x9fe8ff, 0x1a3a7a], ['Quantum Pad', 0x00ffcc, 0x14002a], ['Prism Pad', 0xffffff, 0x7ff6ff, 1],
+  ['Black Hole Pad', 0x000000, 0xff7a00], ['Supernova Pad', 0xfff06a, 0xff2d55], ['Infinity Pad', 0xffffff, 0xb15cff, 1], ['Godly Pad', 0xff2d55, 0xffd23f],
+  ['Celestial Pad', 0xc9f6ff, 0xffffff], ['Mythic Pad', 0xff3d6e, 0x7a0f2a], ['Eternal Pad', 0xfff6e6, 0xb07a00], ['Omega Pad', 0x7a00ff, 0x00ffcc],
+  ['Universe Pad', 0x0a0a2a, 0xff7af6, 1], ['Ultimate Pad', 0xffffff, 0xffd23f, 1],
+].map(([n, top, base, rainbow], i) => {
+  // the first 20 tiers follow the old values; after that each tier gives ~1.35x more and costs ~2.2x more
+  const e = EXERCISES[Math.min(i, 19)], k = Math.max(0, i - 19);
+  return { n, top, base, rainbow: !!rainbow || i === 18, xp: Math.round(e.xp * Math.pow(1.35, k)), cash: Math.round(e.cash * Math.pow(1.35, k)),
+    price: Math.round(e.price * Math.pow(2.2, k)), glow: i >= 9 };
+});
+
+/* ---------------- Rebirth ----------------
+   Max out a pad far enough and pay to rebirth: money and pads reset, but every rebirth
+   multiplies push-up XP and cash forever (pets, gardens, strength and styles are kept). */
+const REBIRTH_MAX = 50;
+function rebirthNeed(n) { return Math.min(PADS.length - 1, 14 + n * 3); }        // pad tier needed (in any garden)
+function rebirthPrice(n) { return Math.round(5e8 * Math.pow(9, n)); }
+function rebirthMult(n) { return 1 + n * 0.75; }                              // XP and cash from push-ups
 // price of a pad tier in a garden (later gardens give more XP, so their pads cost more)
 function padPrice(tier, gi) { return Math.round(PADS[tier].price * Math.pow(GARDENS[gi].xpMult, 1.6)); }
 
@@ -727,7 +774,7 @@ const U = {
   money(n) {
     n = Math.floor(n);
     if (n < 1000) return '$' + n;
-    const s = ['K', 'M', 'B', 'T', 'Qa', 'Qi'];
+    const s = ['K', 'M', 'B', 'T', 'Qa', 'Qi', 'Sx', 'Sp', 'Oc', 'No', 'Dc'];
     let i = -1;
     while (n >= 1000 && i < s.length - 1) { n /= 1000; i++; }
     return '$' + (n >= 100 ? n.toFixed(0) : n >= 10 ? n.toFixed(1) : n.toFixed(2)).replace(/\.0+$/, '') + s[i];
@@ -840,7 +887,7 @@ const Save = {
       gardens: [0], lastGarden: 0,
       pets: [], equipped: [], discovered: {}, slots: CONFIG.START_SLOTS,
       perks: {}, boosts: { xp: 0, money: 0 },
-      pads: {}, reps: 0, hatches: 0, drops: 0, bestDepth: 0,
+      pads: {}, rebirths: 0, reps: 0, hatches: 0, drops: 0, bestDepth: 0,
       settings: { sound: true, music: true, shadows: true, quality: (window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600) ? 'medium' : 'high', sens: 1, invertY: false },
       createdAt: Date.now(), lastSave: Date.now(), tutorial: 0,
       pos: null, ownerUsed: false,
@@ -1215,12 +1262,12 @@ const World = {
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.12;
     const s = this.scene = new THREE.Scene();
-    s.fog = new THREE.Fog(0xcfeaff, 110, 260);
+    s.fog = new THREE.Fog(0xd3e3ef, 110, 260);
     this.camera = new THREE.PerspectiveCamera(58, 1, 0.3, 700);
 
-    this.hemi = new THREE.HemisphereLight(0xe3f3ff, 0x7d9a5a, 1.55);
+    this.hemi = new THREE.HemisphereLight(0xd6eaff, 0x6f8450, 1.35);
     s.add(this.hemi);
-    const sun = this.sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
+    const sun = this.sun = new THREE.DirectionalLight(0xffecd0, 2.9);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     const sc = sun.shadow.camera; sc.left = -42; sc.right = 42; sc.top = 42; sc.bottom = -42; sc.near = 1; sc.far = 170;
@@ -1230,11 +1277,12 @@ const World = {
 
     this.buildSky();
     Batch.begin();
-    this.buildGround();
     Batch.setRegion('plaza'); this.buildPlaza();
     for (let i = 0; i < GARDENS.length; i++) { Batch.setRegion('g' + i); this.buildGarden(i); }
     this.buildOuter();
     this.drawCalls = Batch.end(s);
+    this.buildGround();
+    this.buildNature();
   },
 
   resize(w, h) { this.renderer.setSize(w, h, false); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); },
@@ -1247,6 +1295,7 @@ const World = {
     const far = q === 'low' ? 190 : q === 'medium' ? 240 : 275;
     this.scene.fog.near = q === 'low' ? 80 : 110; this.scene.fog.far = far - 15;
     this.camera.far = far; this.camera.updateProjectionMatrix();
+    this.setNatureQuality(q);
     this.renderer.shadowMap.enabled = !!shadows;
     this.sun.castShadow = !!shadows;
     this.sun.shadow.mapSize.set(q === 'high' ? 2048 : 1024, q === 'high' ? 2048 : 1024);
@@ -1395,13 +1444,15 @@ const World = {
     const geo = new THREE.SphereGeometry(200, 32, 16);
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, fog: false, toneMapped: false,
-      uniforms: { top: { value: new THREE.Color(0x3a8dff) }, mid: { value: new THREE.Color(0x8fcbff) }, bottom: { value: new THREE.Color(0xe3f4ff) }, sunDir: { value: new THREE.Vector3(0.45, 0.6, 0.35).normalize() } },
+      uniforms: { top: { value: new THREE.Color(0x3d7fd9) }, mid: { value: new THREE.Color(0x8cbce8) }, bottom: { value: new THREE.Color(0xd6e4ee) }, sunDir: { value: new THREE.Vector3(0.45, 0.6, 0.35).normalize() } },
       vertexShader: 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
       fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 sunDir; varying vec3 vP;
         void main(){ vec3 d = normalize(vP); float h = d.y;
-          vec3 c = h > 0.15 ? mix(mid, top, smoothstep(0.15, 0.8, h)) : mix(bottom, mid, smoothstep(-0.05, 0.15, h));
+          vec3 c = h > 0.22 ? mix(mid, top, smoothstep(0.22, 0.85, h)) : mix(bottom, mid, smoothstep(-0.02, 0.22, h));
           float s = max(dot(d, sunDir), 0.0); c += vec3(1.0,0.92,0.7) * (pow(s, 600.0) * 1.5 + pow(s, 12.0) * 0.18);
-          gl_FragColor = vec4(c, 1.0); }`,
+          gl_FragColor = vec4(c, 1.0);
+          #include <colorspace_fragment>
+        }`,
     });
     this.sky = new THREE.Mesh(geo, mat); this.sky.renderOrder = -1; this.sky.frustumCulled = false; this.scene.add(this.sky);
     this.cloudRoot = new THREE.Group(); this.scene.add(this.cloudRoot);
@@ -1417,11 +1468,207 @@ const World = {
     }
   },
 
+  /* ---------- nature: rolling terrain, far mountains, wind-blown grass, wildflowers, rocks ---------- */
+  // smooth value noise (no textures needed)
+  noise(x, z) {
+    const h = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+    const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
+    const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
+    return U.lerp(U.lerp(h(xi, zi), h(xi + 1, zi), u), U.lerp(h(xi, zi + 1), h(xi + 1, zi + 1), u), v);
+  },
+  fbm(x, z) { return this.noise(x, z) * 0.6 + this.noise(x * 2.1 + 5, z * 2.1 + 9) * 0.3 + this.noise(x * 4.3 + 1, z * 4.3 + 3) * 0.1; },
+  // ground height: flat where people play, rolling hills outside the world edge
+  terrainH(x, z) {
+    const r = Math.hypot(x, z), e = CONFIG.WORLD_RADIUS + 4;
+    if (r <= e) return 0;
+    const k = Math.min(1, (r - e) / 70);
+    return (Math.pow(k, 1.5) * 26 + (this.fbm(x / 22, z / 22) - 0.4) * 10 * k) ;
+  },
+  // places where loose grass / rocks look wrong: plaza, paths, inside the gardens
+  natureFree(x, z) {
+    const r = Math.hypot(x, z);
+    if (r < 23.5) return false;
+    for (const g of this.gardens) if (Math.hypot(x - g.cx, z - g.cz) < CONFIG.GARDEN_RADIUS + 0.8) return false;
+    if (r < CONFIG.GARDEN_RING) for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2, along = x * Math.sin(a) + z * Math.cos(a), perp = Math.abs(x * Math.cos(a) - z * Math.sin(a));
+      if (along > 0 && perp < 6.2) return false;
+    }
+    return true;
+  },
+
   buildGround() {
-    const R = CONFIG.WORLD_RADIUS + 90;
-    const geo = new THREE.CircleGeometry(R, 96);
-    const g = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x86cc5e, map: TEX.tiled(TEX.grass, R / 5), roughness: 0.95 }));
-    g.rotation.x = -Math.PI / 2; g.receiveShadow = true; this.scene.add(g);
+    const R = CONFIG.WORLD_RADIUS + 92, N = 150;
+    const geo = new THREE.PlaneGeometry(R * 2, R * 2, N, N); geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position, col = new Float32Array(pos.count * 3), c = new THREE.Color();
+    const base = new THREE.Color(0x7cc25a), dry = new THREE.Color(0xb7c46a), deep = new THREE.Color(0x4f9a3e), dirt = new THREE.Color(0x9a8a5a);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = pos.getZ(i);
+      pos.setY(i, this.terrainH(x, z) - 0.02);
+      // natural colour patches: lush, dry and a few dirt spots
+      const n1 = this.fbm(x / 18, z / 18), n2 = this.noise(x / 6 + 30, z / 6 + 40);
+      c.copy(base).lerp(deep, U.clamp((n1 - 0.45) * 2.2, 0, 1)).lerp(dry, U.clamp((0.42 - n1) * 2.5, 0, 0.8));
+      if (n2 > 0.82) c.lerp(dirt, (n2 - 0.82) * 3);
+      c.multiplyScalar(0.93 + n2 * 0.12);
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    const g = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, map: TEX.tiled(TEX.grass, R / 5), roughness: 1 }));
+    g.receiveShadow = true; this.scene.add(g); this.ground = g;
+  },
+
+  buildNature() {
+    const rnd = (() => { let s = 1234567; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), Sc = new THREE.Vector3(), E = new THREE.Euler();
+    const pick = (rMin, rMax) => {
+      for (let t = 0; t < 30; t++) {
+        const a = rnd() * Math.PI * 2, r = Math.sqrt(U.lerp(rMin * rMin, rMax * rMax, rnd()));
+        const x = Math.sin(a) * r, z = Math.cos(a) * r;
+        if (this.natureFree(x, z)) return [x, z];
+      }
+      return null;
+    };
+
+    // --- far mountains: two hazy ranges that travel with the camera, like the sky ---
+    {
+      const geos = [], haze = new THREE.Color(0xc9dbe8), c = new THREE.Color();
+      const ranges = [{ n: 34, d: 238, h: [60, 110], w: [45, 70], hz: 0.55 }, { n: 30, d: 200, h: [30, 62], w: [38, 60], hz: 0.3 }];
+      ranges.forEach((Rg, ri) => {
+        for (let i = 0; i < Rg.n; i++) {
+          const a = (i + rnd() * 0.6) / Rg.n * Math.PI * 2, d = Rg.d + rnd() * 18;
+          const h = U.lerp(Rg.h[0], Rg.h[1], rnd()), w = U.lerp(Rg.w[0], Rg.w[1], rnd());
+          const m = new THREE.ConeGeometry(w, h, 12, 8, true);
+          const p = m.attributes.position, seed = rnd() * 100;
+          for (let k = 0; k < p.count; k++) {
+            const x = p.getX(k), y = p.getY(k), z = p.getZ(k), t = (y + h / 2) / h, ang = Math.atan2(z, x);
+            if (t > 0.99) { p.setXYZ(k, (rnd() - 0.5) * w * 0.12, y - rnd() * h * 0.06, (rnd() - 0.5) * w * 0.12); continue; }
+            // ridges and gullies
+            const f = 1 + (this.fbm(Math.cos(ang) * 2 + seed, Math.sin(ang) * 2 + t * 3) - 0.5) * 0.7;
+            p.setXYZ(k, x * f, y + (this.noise(ang * 3 + seed, t * 5) - 0.5) * h * 0.12 * (1 - t), z * f);
+          }
+          m.computeVertexNormals();
+          const cc = new Float32Array(p.count * 3);
+          for (let k = 0; k < p.count; k++) {
+            const t = (p.getY(k) + h / 2) / h, sn = this.noise(p.getX(k) * 0.08 + seed, p.getZ(k) * 0.08);
+            if (t > 0.68 + sn * 0.12 && ri === 0) c.set(0xf4f8fc);                    // snow caps on the far range
+            else if (t > 0.45) c.set(0x7f8c98).lerp(new THREE.Color(0x9aa6b0), sn);  // bare rock
+            else c.set(0x4f7a52).lerp(new THREE.Color(0x6b8f5a), sn);              // forested slopes
+            c.lerp(haze, Rg.hz);                                                    // distance haze
+            cc[k * 3] = c.r; cc[k * 3 + 1] = c.g; cc[k * 3 + 2] = c.b;
+          }
+          m.setAttribute('color', new THREE.BufferAttribute(cc, 3));
+          m.translate(Math.sin(a) * d, h / 2 - 14, Math.cos(a) * d);
+          geos.push(m.toNonIndexed());
+        }
+      });
+      const merged = this.mergeSimple(geos);
+      const mat = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false });
+      this.mountains = new THREE.Mesh(merged, mat); this.mountains.frustumCulled = false; this.mountains.renderOrder = -1;
+      this.scene.add(this.mountains);
+    }
+
+    // --- grass tufts (one draw call; sways in the wind) ---
+    {
+      const blade = [];
+      const cols = [], c0 = new THREE.Color(0x3f8a2e), c1 = new THREE.Color(0xa7dc6a);
+      for (let b = 0; b < 5; b++) {
+        const a = b / 5 * Math.PI * 2 + 0.3, lean = 0.12 + (b % 2) * 0.1, h = 0.42 + (b % 3) * 0.12, w = 0.07;
+        const bx = Math.sin(a) * 0.06, bz = Math.cos(a) * 0.06, tx = Math.sin(a) * lean, tz = Math.cos(a) * lean;
+        const px = Math.cos(a) * w, pz = -Math.sin(a) * w;
+        blade.push(bx - px, 0, bz - pz, bx + px, 0, bz + pz, tx, h, tz);
+        cols.push(c0.r, c0.g, c0.b, c0.r, c0.g, c0.b, c1.r, c1.g, c1.b);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(blade, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      geo.computeVertexNormals();
+      // normals straight up so blades are lit like the ground (no dark backsides)
+      const nrm = geo.attributes.normal; for (let k = 0; k < nrm.count; k++) nrm.setXYZ(k, 0, 1, 0);
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1 });
+      mat.onBeforeCompile = sh => {
+        sh.uniforms.uTime = { value: 0 }; this.grassShader = sh;
+        sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          float hh = clamp(position.y / 0.6, 0.0, 1.0); hh *= hh;
+          vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+          float gust = sin(uTime * 0.6 + wp.x * 0.05) * 0.5 + 0.5;
+          transformed.x += sin(uTime * 1.9 + wp.x * 0.35 + wp.z * 0.21) * (0.06 + gust * 0.1) * hh;
+          transformed.z += cos(uTime * 1.4 + wp.z * 0.3) * 0.06 * hh;`);
+      };
+      const N = 11000, im = new THREE.InstancedMesh(geo, mat, N), tint = new THREE.Color();
+      let n = 0;
+      while (n < N) {
+        const p = pick(24, 175); if (!p) continue;
+        const clump = 3 + Math.floor(rnd() * 5);
+        for (let k = 0; k < clump && n < N; k++) {
+          const x = p[0] + (rnd() - 0.5) * 2.2, z = p[1] + (rnd() - 0.5) * 2.2;
+          const s = 0.7 + rnd() * 0.8;
+          V.set(x, this.terrainH(x, z) - 0.03, z); Q.setFromEuler(E.set(0, rnd() * 6.28, 0)); Sc.set(s, s * (0.8 + rnd() * 0.6), s);
+          im.setMatrixAt(n, M.compose(V, Q, Sc));
+          im.setColorAt(n, tint.setHSL(0.24 + rnd() * 0.07, 0.45 + rnd() * 0.2, 0.45 + rnd() * 0.15));
+          n++;
+        }
+      }
+      im.receiveShadow = true; im.frustumCulled = false;
+      this.scene.add(im); this.grass = im;
+    }
+
+    // --- wildflowers in the grass ---
+    {
+      const geo = new THREE.SphereGeometry(0.09, 6, 4); geo.translate(0, 0.42, 0);
+      const stem = new THREE.CylinderGeometry(0.015, 0.015, 0.42, 4); stem.translate(0, 0.21, 0);
+      const g = this.mergeSimple([geo.toNonIndexed(), stem.toNonIndexed()]);
+      const N = 1800, im = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: 0.7 }), N);
+      const fc = [0xffffff, 0xfff06a, 0xffd23f, 0xb98cff, 0xff8fd8, 0x7fb8ff, 0xff6b6b], c = new THREE.Color();
+      let n = 0;
+      while (n < N) {
+        const p = pick(24, 150); if (!p) continue;
+        const col = fc[Math.floor(rnd() * fc.length)];
+        for (let k = 0; k < 4 && n < N; k++) {
+          const x = p[0] + (rnd() - 0.5) * 1.6, z = p[1] + (rnd() - 0.5) * 1.6, s = 0.7 + rnd() * 0.6;
+          V.set(x, this.terrainH(x, z), z); Q.identity(); Sc.set(s, s, s);
+          im.setMatrixAt(n, M.compose(V, Q, Sc)); im.setColorAt(n, c.set(col)); n++;
+        }
+      }
+      im.frustumCulled = false; this.scene.add(im); this.flowersInst = im;
+    }
+
+    // --- rocks and boulders ---
+    {
+      const geo = new THREE.IcosahedronGeometry(1, 1);
+      const p = geo.attributes.position;
+      for (let k = 0; k < p.count; k++) { V.fromBufferAttribute(p, k); const f = 0.82 + this.noise(V.x * 3 + 7, V.z * 3 + V.y * 2) * 0.35; p.setXYZ(k, V.x * f, V.y * f * 0.75, V.z * f); }
+      geo.computeVertexNormals();
+      const N = 320, im = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ roughness: 0.92, flatShading: true }), N), c = new THREE.Color();
+      for (let n = 0; n < N; n++) {
+        let pp; do { pp = pick(25, 190); } while (!pp);
+        const [x, z] = pp, big = rnd() < 0.12, s = big ? 1.4 + rnd() * 1.8 : 0.25 + rnd() * 0.6;
+        V.set(x, this.terrainH(x, z) - s * 0.25, z); Q.setFromEuler(E.set(rnd() * 0.4, rnd() * 6.28, rnd() * 0.4)); Sc.set(s * (0.8 + rnd() * 0.5), s, s * (0.8 + rnd() * 0.5));
+        im.setMatrixAt(n, M.compose(V, Q, Sc));
+        im.setColorAt(n, c.setHSL(0.09 + rnd() * 0.05, 0.06 + rnd() * 0.08, 0.42 + rnd() * 0.16));
+        if (big && Math.hypot(x, z) < CONFIG.WORLD_RADIUS) this.addCollider(x, z, s * 0.9);
+      }
+      im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false;
+      this.scene.add(im); this.rocks = im;
+    }
+  },
+  // merge non-indexed geometries that share the same attributes
+  mergeSimple(list) {
+    const names = Object.keys(list[0].attributes).filter(n => list.every(g => g.attributes[n]));
+    const out = new THREE.BufferGeometry();
+    names.forEach(n => {
+      const size = list[0].attributes[n].itemSize, total = list.reduce((a, g) => a + g.attributes[n].count, 0);
+      const arr = new Float32Array(total * size); let o = 0;
+      list.forEach(g => { arr.set(g.attributes[n].array, o); o += g.attributes[n].array.length; });
+      out.setAttribute(n, new THREE.BufferAttribute(arr, size));
+    });
+    out.computeBoundingSphere();
+    return out;
+  },
+  setNatureQuality(q) {
+    if (!this.grass) return;
+    this.grass.count = q === 'low' ? 0 : q === 'medium' ? 5000 : 11000;
+    this.flowersInst.count = q === 'low' ? 600 : 1800;
+    if (this.mountains) this.mountains.scale.setScalar(this.camera.far / 275);
   },
 
   /* ---------- outer world: evenly placed hills, trees, path decorations ---------- */
@@ -1773,7 +2020,7 @@ const World = {
     ringMark.rotation.x = -Math.PI / 2; ringMark.position.set(sp.x, 0.13, sp.z); this.scene.add(ringMark);
     this.animated.push(t => { ringMark.material.opacity = 0.35 + Math.sin(t * 3) * 0.25; });
     g.station = { pos: sp, yaw: ang + Math.PI / 2, group: st, label: stLabel, padBase, padTop, padRim, tier: -1 };
-    this.animated.push(t => { if (g.station.tier === 18) padTop.material.color.setHSL((t * 0.15) % 1, 0.8, 0.62); if (padRim.visible) padRim.material.emissiveIntensity = 0.6 + Math.sin(t * 3 + i) * 0.3; });
+    this.animated.push(t => { if (PADS[g.station.tier] && PADS[g.station.tier].rainbow) padTop.material.color.setHSL((t * 0.15) % 1, 0.8, 0.62); if (padRim.visible) padRim.material.emissiveIntensity = 0.6 + Math.sin(t * 3 + i) * 0.3; });
 
     // ---- pad upgrade button: stand on it and hold E ----
     g.padBtn = this.holdButton(L(LAYOUT.padBtn[0], LAYOUT.padBtn[1]), i);
@@ -2019,6 +2266,8 @@ const World = {
     this.sun.position.set(focus.x + 30, 62, focus.z + 24);
     this.sun.target.position.set(focus.x, 0, focus.z);
     this.sky.position.set(focus.x, 0, focus.z); this.cloudRoot.position.set(focus.x, 0, focus.z);
+    if (this.mountains) this.mountains.position.set(focus.x, 0, focus.z);
+    if (this.grassShader) this.grassShader.uniforms.uTime.value = t;
     // signs fade out when the camera gets right up to them (e.g. while flying)
     if (this.labels && this.camera) {
       const cp = this.camera.position, v = this._lv || (this._lv = new THREE.Vector3());
@@ -2192,16 +2441,16 @@ class Character {
       const ice = new THREE.MeshStandardMaterial({ color: 0xeaffff, roughness: 0.05, metalness: 0.2, emissive: 0x7ff6ff, emissiveIntensity: 0.55 });
       const c = this.chain = new THREE.Group();
       // the chain: a ring of little links draped around the neck, lower at the front
-      const link = new THREE.TorusGeometry(0.027, 0.011, 5, 10);
-      const n = 34;
+      const link = new THREE.TorusGeometry(0.036, 0.016, 6, 12);
+      const n = 28;
       for (let i = 0; i < n; i++) {
         const a = i / n * Math.PI * 2, front = Math.cos(a);
-        const x = Math.sin(a) * 0.34, z = front * 0.3 + 0.045, y = 0.95 - (front + 1) * 0.085;
+        const x = Math.sin(a) * 0.36, z = front * 0.31 + 0.045, y = 0.97 - (front + 1) * 0.09;
         const l = new THREE.Mesh(link, gold); l.position.set(x, y, z);
         l.rotation.set(0.3, a + (i % 2) * Math.PI / 2, 0); c.add(l);
       }
       // medallion + "S" made from two arcs
-      const pend = new THREE.Group(); pend.position.set(0, 0.69, 0.35); pend.rotation.x = -0.22; c.add(pend);
+      const pend = new THREE.Group(); pend.position.set(0, 0.66, 0.36); pend.rotation.x = -0.22; pend.scale.setScalar(1.45); c.add(pend);
       const bail = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.008, 6, 12), gold); bail.position.y = 0.105; pend.add(bail);
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.018, 28), gold); disc.rotation.x = Math.PI / 2; pend.add(disc);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.01, 6, 28), ice); pend.add(rim);
@@ -2209,6 +2458,8 @@ class Character {
       for (let k = 0; k <= 16; k++) { const a = Math.PI * 0.15 + k / 16 * Math.PI * 1.35; pts.push(new THREE.Vector3(Math.cos(a) * R, h + Math.sin(a) * R, 0)); }
       for (let k = 1; k <= 16; k++) { const a = Math.PI * 0.5 - k / 16 * Math.PI * 1.35; pts.push(new THREE.Vector3(Math.cos(a) * R, -h + Math.sin(a) * R, 0)); }
       const S = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.011, 6), ice); S.position.z = 0.014; pend.add(S);
+      // a small gold "S" tag on the back of the chain, so you can see it from the normal camera too
+      const back = pend.clone(); back.position.set(0, 0.95, -0.27); back.rotation.set(0.25, Math.PI, 0); back.scale.setScalar(0.85); c.add(back);
       c.traverse(o => { if (o.isMesh) o.castShadow = false; });
       this.body.add(c);
     }
@@ -2440,6 +2691,11 @@ class Character {
 
   /* Push-up animation. phase 0..1 per rep. Returns events (e.g. claps) */
   posePushup(style, phase, t, repIndex) {
+    // legendary styles = a base move + a glowing aura
+    const AURA = { thunder: ['explosive', 0xffe14d], dragon: ['hindu', 0xff3b3b], titan: ['onearm', 0xff9d2e], galaxyhs: ['handstand', 0xb15cff],
+      phoenix: ['superman', 0xff5a1f], voidpl: ['planche', 0x6a3cff], celclap: ['clap3', 0x7ff6ff], infinity: ['typewriter', 'rainbow'], ultimate: ['cosmic', 'rainbow'] };
+    let aura = null;
+    if (AURA[style]) { aura = AURA[style][1]; style = AURA[style][0]; }
     const dt = this._mode('push', t);
     this._snap();
     const d = 0.5 - 0.5 * Math.cos(phase * Math.PI * 2);     // 0 top -> 1 bottom -> 0
@@ -2471,23 +2727,73 @@ class Character {
         break;
       }
       case 'decline': P = std(1.0, 0.55, 0.62, 0.1, 0.78, -1.05); break;
-      case 'clap': case 'clap2': case 'clap3': {
-        const n = style === 'clap' ? 1 : style === 'clap2' ? 2 : 3;
+      case 'staggered': {
+        P = std(1.0, 0.5, 0.62);
+        P.handL.z += 0.28 * side; P.handR.z -= 0.28 * side;
+        break;
+      }
+      case 'knuckle': P = std(1.05, 0.56, 0.6, 0.2); P.elbowL = V(1, -0.6, 0); P.elbowR = V(-1, -0.6, 0); break;
+      case 'superwide': P = std(0.86, 0.42, 1.35); P.elbowL = V(1, 0.2, 0); P.elbowR = V(-1, 0.2, 0); break;
+      case 'pseudo': {
+        P = std(1.02, 0.62, 0.52);
+        P.handL.z -= 0.38; P.handR.z -= 0.38; P.elbowL = V(0.4, 0, -1); P.elbowR = V(-0.4, 0, -1);
+        break;
+      }
+      case 'tap': {
+        // at the top, one hand taps the opposite shoulder
+        P = std(1.0, 0.5, 0.62);
+        const k = phase > 0.78 ? Math.sin((phase - 0.78) / 0.22 * Math.PI) : 0;
+        const h = side > 0 ? P.handL : P.handR;
+        h.lerp(V(-side * 0.22, 0.98, pl.shoulderZ - 0.02), k);
+        P.roll = side * 0.12 * k;
+        if (k > 0.97 && !this.tapped) { this.tapped = true; events.push('clap'); } else if (k < 0.5) this.tapped = false;
+        break;
+      }
+      case 'release': {
+        // chest to the floor, hands lift off into a T, then press back up
+        P = std(1.0, 0.42, 0.62);
+        const k = d > 0.8 ? (d - 0.8) / 0.2 : 0;
+        P.handL.x += k * 0.45; P.handR.x -= k * 0.45; P.handL.y += k * 0.22; P.handR.y += k * 0.22;
+        break;
+      }
+      case 'oneleg': case 'archerleg': {
+        P = std(1.0, style === 'archerleg' ? 0.55 : 0.5, style === 'archerleg' ? 1.15 : 0.62);
+        if (style === 'archerleg') { P.shiftX = side * 0.45 * d; P.elbowL = V(1, -0.3, 0); P.elbowR = V(-1, -0.3, 0); }
+        const f = side > 0 ? P.footR : P.footL;
+        f.y = pl.hip.y + 0.15; f.z = -1.55;
+        break;
+      }
+      case 'backclap': {
+        const down = phase < 0.5 ? 0.5 - 0.5 * Math.cos(phase * Math.PI * 2) : 0;
+        const air = phase >= 0.5 ? Math.sin((phase - 0.5) / 0.5 * Math.PI) : 0;
+        s = U.lerp(1.0, 0.5, down) + air * 0.5;
+        pl = this.plank(s, 0.1, -1.15, 1.9, 1 / 1.9);
+        P = { hip: pl.hip, pitch: pl.pitch, handL: V(0.62, 0.1, pl.shoulderZ), handR: V(-0.62, 0.1, pl.shoulderZ), footL: V(0.22, 0.1, -1.15), footR: V(-0.22, 0.1, -1.15) };
+        if (phase > 0.58 && phase < 0.92) {
+          P.handL = V(0.12, pl.hip.y + 0.22, pl.hip.z + 0.05); P.handR = V(-0.12, pl.hip.y + 0.22, pl.hip.z + 0.05);
+          P.elbowL = V(1, 0.3, -0.3); P.elbowR = V(-1, 0.3, -0.3);
+          if (!this.lastClap) { this.lastClap = 1; events.push('clap'); }
+        } else this.lastClap = 0;
+        break;
+      }
+      case 'clap': case 'clap2': case 'clap3': case 'clap4': case 'explosive': {
+        const n = { clap: 1, clap2: 2, clap3: 3, clap4: 4, explosive: 0 }[style];
         // first half: lower, second half: explode up and clap in the air
         const down = phase < 0.5 ? 0.5 - 0.5 * Math.cos(phase * Math.PI * 2) : 0;
         let air = 0;
         if (phase >= 0.5) air = Math.sin((phase - 0.5) / 0.5 * Math.PI);
-        s = U.lerp(1.0, 0.5, down) + air * (0.18 + n * 0.07);
-        pl = this.plank(s, 0.1, -1.15, 1.9, 1 / 1.9);
+        const toe = n ? 0.1 : 0.1 + air * 0.45;           // explosive: the whole body leaves the floor
+        s = U.lerp(1.0, 0.5, down) + air * (n ? 0.18 + n * 0.07 : 0.55);
+        pl = this.plank(s, toe, -1.15, 1.9, 1 / 1.9);
         let hx = 0.62, hy = 0.1;
         if (phase > 0.55 && phase < 0.95) {
           const k = (phase - 0.55) / 0.4;
-          hx = 0.08 + 0.3 * Math.abs(Math.cos(k * Math.PI * n));
+          hx = n ? 0.08 + 0.3 * Math.abs(Math.cos(k * Math.PI * n)) : 0.62;
           hy = s - 0.6;
           const clapIdx = Math.floor(k * n + 0.5);
           if (clapIdx !== this.lastClap && clapIdx > 0 && clapIdx <= n) { this.lastClap = clapIdx; events.push('clap'); }
         } else this.lastClap = 0;
-        P = { hip: pl.hip, pitch: pl.pitch, handL: V(hx, hy, pl.shoulderZ), handR: V(-hx, hy, pl.shoulderZ), footL: V(0.22, 0.1, -1.15), footR: V(-0.22, 0.1, -1.15) };
+        P = { hip: pl.hip, pitch: pl.pitch, handL: V(hx, hy, pl.shoulderZ), handR: V(-hx, hy, pl.shoulderZ), footL: V(0.22, toe, -1.15), footR: V(-0.22, toe, -1.15) };
         break;
       }
       case 'spiderman': {
@@ -2587,12 +2893,13 @@ class Character {
     this.updateFace(dt);
     // ease from the standing pose into the exercise, then follow it exactly
     if (this.blendT < 0.6) this._blend(damp(10, dt));
-    if (style === 'cosmic') {
+    if (style === 'cosmic' || aura) {
       this.aura.visible = true;
       this.aura.position.set(0, 0.25, 0);
       this.aura.scale.setScalar(1 + Math.sin(t * 6) * 0.1);
-      this.aura.material.color.setHSL((t * 0.3) % 1, 1, 0.6);
-    }
+      if (aura && aura !== 'rainbow') this.aura.material.color.setHex(aura).offsetHSL(0, 0, Math.sin(t * 5) * 0.08);
+      else this.aura.material.color.setHSL((t * 0.3) % 1, 1, 0.6);
+    } else this.aura.visible = false;
     return { events, depth: d };
   }
 }
@@ -3754,6 +4061,7 @@ const UI = {
   updateHud() {
     const set = (id, v) => { if (this.hudCache[id] !== v) { this.hudCache[id] = v; $(id).textContent = v; } };
     set('lvlNum', U.num(Game.strength()));
+    set('rbNum', S.rebirths ? `🔁 REBIRTH ${S.rebirths}` : '');
     const need = xpForLevel(S.level);
     set('xpText', `+3 💪 in ${U.num(Math.max(0, need - S.xp))} XP`);
     const w = Math.min(100, S.xp / need * 100) + '%';
@@ -3957,7 +4265,7 @@ const UI = {
   render_pad() {
     const gi = this.padGarden || 0, G = GARDENS[gi], tier = Game.padTier(gi), cur = PADS[tier], nxt = PADS[tier + 1];
     const sw = P => `<div class="padSw" style="--a:${U.hex(P.top)};--b:${U.hex(P.base)}"></div>`;
-    const stat = P => `+${U.num(Math.round(P.xp * G.xpMult))} XP • +${U.money(P.cash * G.xpMult)} per rep`;
+    const rbm = rebirthMult(S.rebirths || 0), stat = P => `+${U.num(Math.round(P.xp * G.xpMult * rbm))} XP • +${U.money(P.cash * G.xpMult * rbm)} per rep`;
     let html = `<p class="note">${G.name} push-up pad • Tier <b>${tier + 1}/${PADS.length}</b></p>
       <div class="padRow"><div class="padCard">${sw(cur)}<b>${cur.n}</b><span>${stat(cur)}</span><i>Now</i></div>`;
     if (nxt) {
@@ -3966,6 +4274,10 @@ const UI = {
         <div class="padBuy"><button class="btn green big" data-act="padBuy" data-arg="${gi}" ${S.money >= price ? '' : 'disabled'}>Buy ${U.money(price)}</button>
         ${S.money < price ? `<div class="note">You need ${U.money(price - S.money)} more</div>` : ''}</div>`;
     } else html += `</div><div class="padBuy"><button class="btn" disabled>⭐ This pad is maxed</button></div>`;
+    const rb = Game.canRebirth();
+    html += `<div class="rebirth"><div><b>🔁 Rebirth ${rb.n + 1}</b> <span>(you have ${rb.n} • push-ups give <b>${rebirthMult(rb.n)}x</b> now, <b>${rebirthMult(rb.n + 1)}x</b> after)</span></div>
+      <div class="note">Needs a <b>${PADS[rb.need].n}</b> (tier ${rb.need + 1}) in any garden and ${U.money(rb.price)}. Resets money and pads; keeps pets, gardens, strength and styles.</div>
+      ${rb.n >= REBIRTH_MAX ? '<button class="btn" disabled>Max rebirths</button>' : `<button class="btn gold" data-act="rebirth" ${rb.ok ? '' : 'disabled'}>${rb.best >= rb.need ? (S.money >= rb.price ? 'REBIRTH!' : `Need ${U.money(rb.price - S.money)} more`) : `Best pad: tier ${rb.best + 1}/${rb.need + 1}`}</button>`}</div>`;
     html += `<div class="padTiers">${PADS.map((P, i) => `<div class="padDot ${i <= tier ? 'on' : ''}" title="${P.n}" style="--a:${U.hex(P.top)}"></div>`).join('')}</div>`;
     return html;
   },
@@ -4019,7 +4331,7 @@ const UI = {
     tog('setMusic', 'music', v => Sound.setMusic(v));
     tog('setShadows', 'shadows', () => World.setQuality(st.quality, st.shadows));
     tog('setInvert', 'invertY');
-    if ($('setChain')) $('setChain').onclick = () => { S.chainOn = !S.chainOn; Game.char.setChain(S.chainOn); Net.sendInfo(); Sound.play('click'); Game.save(); this.render(); };
+    if ($('setChain')) $('setChain').onclick = () => { S.chainOn = !S.chainOn; Game.char.setChain(S.chainOn); Net.sendInfo(); Sound.play('click'); Game.save(); if (S.chainOn) { this.close(); Game.showOff(); } else this.render(); };
     $('setQuality').onchange = e => { st.quality = e.target.value; World.setQuality(st.quality, st.shadows); Game.resize(); Game.save(); };
     $('setSens').oninput = e => { st.sens = +e.target.value; };
     $('setSens').onchange = () => Game.save();
@@ -4084,6 +4396,7 @@ const UI = {
       }
       case 'useEx': S.exercise = +arg; Game.updatePushHud(); Net.sendInfo(); break;
       case 'padBuy': Game.buyPad(+arg); break;
+      case 'rebirth': Game.rebirth(); return;
       case 'adm': if (Admin.on()) Admin.action(arg); return;
     }
     Game.save();
@@ -4203,7 +4516,7 @@ const Admin = {
       case 'pet': if (PETS[g.id | 0]) Game.awardPet(g.id | 0, VARIANTS[g.v | 0] ? g.v | 0 : 0); break;
       case 'luck': S.luckGift = { m: Math.max(1, num(g.m, 1e6)), left: Math.max(1, num(g.n, 100) | 0) }; Sound.play('unlock'); break;
       case 'next': S.nextThrow = { r: RARITIES[g.r] ? g.r | 0 : -1, v: VARIANTS[g.v] ? g.v | 0 : -1 }; Sound.play('unlock'); break;
-      case 'chain': S.chainOwned = true; S.chainOn = true; Game.char.setChain(true); Net.sendInfo(); Sound.play('level'); break;
+      case 'chain': S.chainOwned = true; S.chainOn = true; Game.char.setChain(true); Net.sendInfo(); Sound.play('level'); UI.close(); setTimeout(() => Game.showOff(), 300); break;
       case 'str': for (let n = 0; n < num(g.n, 100); n++) Game.addXp(Math.max(1, xpForLevel(S.level) - S.xp)); break;
       default: return;
     }
@@ -4264,7 +4577,9 @@ const Admin = {
         UI.refresh(); return;
       }
       case 'pet': this.give({ k: 'pet', id: +v, v: this.giftV }); Sound.play('buy'); UI.refresh(); return;
-      case 'chain': S.chainOwned = true; S.chainOn = !S.chainOn; Game.char.setChain(S.chainOn); Net.sendInfo(); break;
+      case 'chain': S.chainOwned = true; S.chainOn = !S.chainOn; Game.char.setChain(S.chainOn); Net.sendInfo();
+        if (S.chainOn) { UI.close(); Game.showOff(); UI.toast('⛓️ S chain on! It stays on — turn it off in Settings or here.', '#ffd23f'); Game.save(); return; }
+        break;
       case 'money': S.money = 0; break;
       case 'xp': case 'luck': case 'speed': a[k] = +v; UI.toast(`👑 ${k} set to ${v}x`); break;
       case 'force': a.force = +v; UI.toast(+v < 0 ? '🎯 Hatches are normal again' : `🎯 Every hatch will be <b>${RARITIES[+v].name}</b>`); break;
@@ -4680,6 +4995,21 @@ const Game = {
     UI.toast(`💪 <b>${PADS[tier + 1].n}</b> installed! +${U.num(Math.round(PADS[tier + 1].xp * GARDENS[gi].xpMult))} XP per rep`, '#5fe06a');
     this.updatePushHud(); this.save();
   },
+  // rebirth: reset money and pads for a permanent push-up XP/cash multiplier
+  canRebirth() {
+    const n = S.rebirths || 0, best = Math.max(0, ...GARDENS.map((g, i) => this.padTier(i)));
+    return { n, best, need: rebirthNeed(n), price: rebirthPrice(n), ok: n < REBIRTH_MAX && best >= rebirthNeed(n) && S.money >= rebirthPrice(n) };
+  },
+  rebirth() {
+    const r = this.canRebirth(); if (!r.ok) { Sound.play('error'); return; }
+    if (this.mode === 'pushup') this.exitPushups();
+    S.rebirths = r.n + 1; S.money = 0; S.pads = {};
+    GARDENS.forEach((G, i) => World.setPad(i, 0));
+    UI.close(); this.updatePushHud(); this.save(); Net.sendInfo();
+    Sound.play('level'); this.shake(0.5);
+    FX.burst(this.player.pos.clone().setY(1.5), [0xffd23f, 0xff7af6, 0x7ff6ff, 0xffffff], 60, 10, 0.25, 1.6);
+    UI.toast(`🔁 <b>REBIRTH ${S.rebirths}!</b> Push-ups now give <b>${rebirthMult(S.rebirths)}x</b> XP and cash forever.`, '#ffd23f');
+  },
   addMoney(n, track = true) { S.money += n; if (track) S.totalMoney += n; },
   spend(n) {
     if (S.money < n) { Sound.play('error'); UI.toast(`❌ You need ${U.money(n - S.money)} more!`, '#ff6b6b'); return false; }
@@ -4687,13 +5017,17 @@ const Game = {
   },
   addXp(n) {
     S.xp += n; S.totalXp += n;
-    let leveled = false;
-    while (S.xp >= xpForLevel(S.level)) {
-      S.xp -= xpForLevel(S.level); S.level++; leveled = true;
-      const reward = Math.round(20 * S.level * Math.pow(GARDENS[Math.max(...S.gardens)].mult, 0.7));
+    let leveled = false, reward = 0, cnt = 0;
+    const startLevel = S.level, gm = Math.pow(GARDENS[Math.max(...S.gardens)].mult, 0.7);
+    // big reps can give many levels at once: add them all, then celebrate once
+    while (S.xp >= xpForLevel(S.level) && cnt < 100000) {
+      S.xp -= xpForLevel(S.level); S.level++; leveled = true; cnt++;
+      reward += Math.round(20 * S.level * gm);
+    }
+    if (leveled) {
       this.addMoney(reward);
       UI.levelUp(S.level, reward);
-      const oldEgg = eggLevel(S.level - 1), newEgg = eggLevel(S.level);
+      const oldEgg = eggLevel(startLevel), newEgg = eggLevel(S.level);
       if (newEgg > oldEgg) setTimeout(() => UI.toast(`🥚 Your egg leveled up to <b>Lv ${newEgg}</b>! (${eggStyle(newEgg)[0]} egg, ${eggLuck(newEgg).toFixed(2)}x luck)`, '#ffd23f'), 1500);
       this.unlockStyles(false);
     }
@@ -4977,8 +5311,9 @@ const Game = {
         ps.phase = 0; ps.active = false; ps.reps++; this.char.repIndex++;
         S.reps++;
         const G = GARDENS[ps.garden], pad = PADS[this.padTier(ps.garden)];
-        const xp = Math.round(pad.xp * G.xpMult * (S.boosts.xp > Date.now() ? 2 : 1));
-        const cash = pad.cash * G.xpMult * (S.boosts.money > Date.now() ? 2 : 1);
+        const rb = rebirthMult(S.rebirths || 0);
+        const xp = Math.round(pad.xp * G.xpMult * rb * (S.boosts.xp > Date.now() ? 2 : 1));
+        const cash = Math.round(pad.cash * G.xpMult * rb * (S.boosts.money > Date.now() ? 2 : 1));
         this.addMoney(cash);
         this.addXp(xp * Admin.xpMult());
         Sound.play('rep');
@@ -5001,6 +5336,12 @@ const Game = {
     if (!on) { this.cam.focus = null; const q = UI.queued || []; UI.queued = []; q.forEach(([m, c], i) => setTimeout(() => UI.toast(m, c), i * 350)); }
   },
   camFocus(target, yaw, dist) { this.cam.focus = { target, yaw, dist }; },
+  // swing the camera to your front for a moment (used when you put the S chain on)
+  showOff(secs = 3.5) {
+    if (this.mode !== 'walk' || Drop.active) return;
+    this.camFocus(this.player.pos.clone().setY(1.75), this.player.yaw, 3.6);
+    clearTimeout(this.showT); this.showT = setTimeout(() => { if (this.cam.focus && !Drop.active) this.cam.focus = null; }, secs * 1000);
+  },
   shake(a) { this.cam.shake = Math.max(this.cam.shake, a); },
 
   collide(p) {

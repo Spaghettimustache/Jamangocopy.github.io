@@ -36,6 +36,7 @@ const UI = {
   updateHud() {
     const set = (id, v) => { if (this.hudCache[id] !== v) { this.hudCache[id] = v; $(id).textContent = v; } };
     set('lvlNum', U.num(Game.strength()));
+    set('rbNum', S.rebirths ? `🔁 REBIRTH ${S.rebirths}` : '');
     const need = xpForLevel(S.level);
     set('xpText', `+3 💪 in ${U.num(Math.max(0, need - S.xp))} XP`);
     const w = Math.min(100, S.xp / need * 100) + '%';
@@ -239,7 +240,7 @@ const UI = {
   render_pad() {
     const gi = this.padGarden || 0, G = GARDENS[gi], tier = Game.padTier(gi), cur = PADS[tier], nxt = PADS[tier + 1];
     const sw = P => `<div class="padSw" style="--a:${U.hex(P.top)};--b:${U.hex(P.base)}"></div>`;
-    const stat = P => `+${U.num(Math.round(P.xp * G.xpMult))} XP • +${U.money(P.cash * G.xpMult)} per rep`;
+    const rbm = rebirthMult(S.rebirths || 0), stat = P => `+${U.num(Math.round(P.xp * G.xpMult * rbm))} XP • +${U.money(P.cash * G.xpMult * rbm)} per rep`;
     let html = `<p class="note">${G.name} push-up pad • Tier <b>${tier + 1}/${PADS.length}</b></p>
       <div class="padRow"><div class="padCard">${sw(cur)}<b>${cur.n}</b><span>${stat(cur)}</span><i>Now</i></div>`;
     if (nxt) {
@@ -248,6 +249,10 @@ const UI = {
         <div class="padBuy"><button class="btn green big" data-act="padBuy" data-arg="${gi}" ${S.money >= price ? '' : 'disabled'}>Buy ${U.money(price)}</button>
         ${S.money < price ? `<div class="note">You need ${U.money(price - S.money)} more</div>` : ''}</div>`;
     } else html += `</div><div class="padBuy"><button class="btn" disabled>⭐ This pad is maxed</button></div>`;
+    const rb = Game.canRebirth();
+    html += `<div class="rebirth"><div><b>🔁 Rebirth ${rb.n + 1}</b> <span>(you have ${rb.n} • push-ups give <b>${rebirthMult(rb.n)}x</b> now, <b>${rebirthMult(rb.n + 1)}x</b> after)</span></div>
+      <div class="note">Needs a <b>${PADS[rb.need].n}</b> (tier ${rb.need + 1}) in any garden and ${U.money(rb.price)}. Resets money and pads; keeps pets, gardens, strength and styles.</div>
+      ${rb.n >= REBIRTH_MAX ? '<button class="btn" disabled>Max rebirths</button>' : `<button class="btn gold" data-act="rebirth" ${rb.ok ? '' : 'disabled'}>${rb.best >= rb.need ? (S.money >= rb.price ? 'REBIRTH!' : `Need ${U.money(rb.price - S.money)} more`) : `Best pad: tier ${rb.best + 1}/${rb.need + 1}`}</button>`}</div>`;
     html += `<div class="padTiers">${PADS.map((P, i) => `<div class="padDot ${i <= tier ? 'on' : ''}" title="${P.n}" style="--a:${U.hex(P.top)}"></div>`).join('')}</div>`;
     return html;
   },
@@ -301,7 +306,7 @@ const UI = {
     tog('setMusic', 'music', v => Sound.setMusic(v));
     tog('setShadows', 'shadows', () => World.setQuality(st.quality, st.shadows));
     tog('setInvert', 'invertY');
-    if ($('setChain')) $('setChain').onclick = () => { S.chainOn = !S.chainOn; Game.char.setChain(S.chainOn); Net.sendInfo(); Sound.play('click'); Game.save(); this.render(); };
+    if ($('setChain')) $('setChain').onclick = () => { S.chainOn = !S.chainOn; Game.char.setChain(S.chainOn); Net.sendInfo(); Sound.play('click'); Game.save(); if (S.chainOn) { this.close(); Game.showOff(); } else this.render(); };
     $('setQuality').onchange = e => { st.quality = e.target.value; World.setQuality(st.quality, st.shadows); Game.resize(); Game.save(); };
     $('setSens').oninput = e => { st.sens = +e.target.value; };
     $('setSens').onchange = () => Game.save();
@@ -366,6 +371,7 @@ const UI = {
       }
       case 'useEx': S.exercise = +arg; Game.updatePushHud(); Net.sendInfo(); break;
       case 'padBuy': Game.buyPad(+arg); break;
+      case 'rebirth': Game.rebirth(); return;
       case 'adm': if (Admin.on()) Admin.action(arg); return;
     }
     Game.save();

@@ -156,16 +156,16 @@ class Character {
       const ice = new THREE.MeshStandardMaterial({ color: 0xeaffff, roughness: 0.05, metalness: 0.2, emissive: 0x7ff6ff, emissiveIntensity: 0.55 });
       const c = this.chain = new THREE.Group();
       // the chain: a ring of little links draped around the neck, lower at the front
-      const link = new THREE.TorusGeometry(0.027, 0.011, 5, 10);
-      const n = 34;
+      const link = new THREE.TorusGeometry(0.036, 0.016, 6, 12);
+      const n = 28;
       for (let i = 0; i < n; i++) {
         const a = i / n * Math.PI * 2, front = Math.cos(a);
-        const x = Math.sin(a) * 0.34, z = front * 0.3 + 0.045, y = 0.95 - (front + 1) * 0.085;
+        const x = Math.sin(a) * 0.36, z = front * 0.31 + 0.045, y = 0.97 - (front + 1) * 0.09;
         const l = new THREE.Mesh(link, gold); l.position.set(x, y, z);
         l.rotation.set(0.3, a + (i % 2) * Math.PI / 2, 0); c.add(l);
       }
       // medallion + "S" made from two arcs
-      const pend = new THREE.Group(); pend.position.set(0, 0.69, 0.35); pend.rotation.x = -0.22; c.add(pend);
+      const pend = new THREE.Group(); pend.position.set(0, 0.66, 0.36); pend.rotation.x = -0.22; pend.scale.setScalar(1.45); c.add(pend);
       const bail = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.008, 6, 12), gold); bail.position.y = 0.105; pend.add(bail);
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.018, 28), gold); disc.rotation.x = Math.PI / 2; pend.add(disc);
       const rim = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.01, 6, 28), ice); pend.add(rim);
@@ -173,6 +173,8 @@ class Character {
       for (let k = 0; k <= 16; k++) { const a = Math.PI * 0.15 + k / 16 * Math.PI * 1.35; pts.push(new THREE.Vector3(Math.cos(a) * R, h + Math.sin(a) * R, 0)); }
       for (let k = 1; k <= 16; k++) { const a = Math.PI * 0.5 - k / 16 * Math.PI * 1.35; pts.push(new THREE.Vector3(Math.cos(a) * R, -h + Math.sin(a) * R, 0)); }
       const S = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.011, 6), ice); S.position.z = 0.014; pend.add(S);
+      // a small gold "S" tag on the back of the chain, so you can see it from the normal camera too
+      const back = pend.clone(); back.position.set(0, 0.95, -0.27); back.rotation.set(0.25, Math.PI, 0); back.scale.setScalar(0.85); c.add(back);
       c.traverse(o => { if (o.isMesh) o.castShadow = false; });
       this.body.add(c);
     }
@@ -404,6 +406,11 @@ class Character {
 
   /* Push-up animation. phase 0..1 per rep. Returns events (e.g. claps) */
   posePushup(style, phase, t, repIndex) {
+    // legendary styles = a base move + a glowing aura
+    const AURA = { thunder: ['explosive', 0xffe14d], dragon: ['hindu', 0xff3b3b], titan: ['onearm', 0xff9d2e], galaxyhs: ['handstand', 0xb15cff],
+      phoenix: ['superman', 0xff5a1f], voidpl: ['planche', 0x6a3cff], celclap: ['clap3', 0x7ff6ff], infinity: ['typewriter', 'rainbow'], ultimate: ['cosmic', 'rainbow'] };
+    let aura = null;
+    if (AURA[style]) { aura = AURA[style][1]; style = AURA[style][0]; }
     const dt = this._mode('push', t);
     this._snap();
     const d = 0.5 - 0.5 * Math.cos(phase * Math.PI * 2);     // 0 top -> 1 bottom -> 0
@@ -435,23 +442,73 @@ class Character {
         break;
       }
       case 'decline': P = std(1.0, 0.55, 0.62, 0.1, 0.78, -1.05); break;
-      case 'clap': case 'clap2': case 'clap3': {
-        const n = style === 'clap' ? 1 : style === 'clap2' ? 2 : 3;
+      case 'staggered': {
+        P = std(1.0, 0.5, 0.62);
+        P.handL.z += 0.28 * side; P.handR.z -= 0.28 * side;
+        break;
+      }
+      case 'knuckle': P = std(1.05, 0.56, 0.6, 0.2); P.elbowL = V(1, -0.6, 0); P.elbowR = V(-1, -0.6, 0); break;
+      case 'superwide': P = std(0.86, 0.42, 1.35); P.elbowL = V(1, 0.2, 0); P.elbowR = V(-1, 0.2, 0); break;
+      case 'pseudo': {
+        P = std(1.02, 0.62, 0.52);
+        P.handL.z -= 0.38; P.handR.z -= 0.38; P.elbowL = V(0.4, 0, -1); P.elbowR = V(-0.4, 0, -1);
+        break;
+      }
+      case 'tap': {
+        // at the top, one hand taps the opposite shoulder
+        P = std(1.0, 0.5, 0.62);
+        const k = phase > 0.78 ? Math.sin((phase - 0.78) / 0.22 * Math.PI) : 0;
+        const h = side > 0 ? P.handL : P.handR;
+        h.lerp(V(-side * 0.22, 0.98, pl.shoulderZ - 0.02), k);
+        P.roll = side * 0.12 * k;
+        if (k > 0.97 && !this.tapped) { this.tapped = true; events.push('clap'); } else if (k < 0.5) this.tapped = false;
+        break;
+      }
+      case 'release': {
+        // chest to the floor, hands lift off into a T, then press back up
+        P = std(1.0, 0.42, 0.62);
+        const k = d > 0.8 ? (d - 0.8) / 0.2 : 0;
+        P.handL.x += k * 0.45; P.handR.x -= k * 0.45; P.handL.y += k * 0.22; P.handR.y += k * 0.22;
+        break;
+      }
+      case 'oneleg': case 'archerleg': {
+        P = std(1.0, style === 'archerleg' ? 0.55 : 0.5, style === 'archerleg' ? 1.15 : 0.62);
+        if (style === 'archerleg') { P.shiftX = side * 0.45 * d; P.elbowL = V(1, -0.3, 0); P.elbowR = V(-1, -0.3, 0); }
+        const f = side > 0 ? P.footR : P.footL;
+        f.y = pl.hip.y + 0.15; f.z = -1.55;
+        break;
+      }
+      case 'backclap': {
+        const down = phase < 0.5 ? 0.5 - 0.5 * Math.cos(phase * Math.PI * 2) : 0;
+        const air = phase >= 0.5 ? Math.sin((phase - 0.5) / 0.5 * Math.PI) : 0;
+        s = U.lerp(1.0, 0.5, down) + air * 0.5;
+        pl = this.plank(s, 0.1, -1.15, 1.9, 1 / 1.9);
+        P = { hip: pl.hip, pitch: pl.pitch, handL: V(0.62, 0.1, pl.shoulderZ), handR: V(-0.62, 0.1, pl.shoulderZ), footL: V(0.22, 0.1, -1.15), footR: V(-0.22, 0.1, -1.15) };
+        if (phase > 0.58 && phase < 0.92) {
+          P.handL = V(0.12, pl.hip.y + 0.22, pl.hip.z + 0.05); P.handR = V(-0.12, pl.hip.y + 0.22, pl.hip.z + 0.05);
+          P.elbowL = V(1, 0.3, -0.3); P.elbowR = V(-1, 0.3, -0.3);
+          if (!this.lastClap) { this.lastClap = 1; events.push('clap'); }
+        } else this.lastClap = 0;
+        break;
+      }
+      case 'clap': case 'clap2': case 'clap3': case 'clap4': case 'explosive': {
+        const n = { clap: 1, clap2: 2, clap3: 3, clap4: 4, explosive: 0 }[style];
         // first half: lower, second half: explode up and clap in the air
         const down = phase < 0.5 ? 0.5 - 0.5 * Math.cos(phase * Math.PI * 2) : 0;
         let air = 0;
         if (phase >= 0.5) air = Math.sin((phase - 0.5) / 0.5 * Math.PI);
-        s = U.lerp(1.0, 0.5, down) + air * (0.18 + n * 0.07);
-        pl = this.plank(s, 0.1, -1.15, 1.9, 1 / 1.9);
+        const toe = n ? 0.1 : 0.1 + air * 0.45;           // explosive: the whole body leaves the floor
+        s = U.lerp(1.0, 0.5, down) + air * (n ? 0.18 + n * 0.07 : 0.55);
+        pl = this.plank(s, toe, -1.15, 1.9, 1 / 1.9);
         let hx = 0.62, hy = 0.1;
         if (phase > 0.55 && phase < 0.95) {
           const k = (phase - 0.55) / 0.4;
-          hx = 0.08 + 0.3 * Math.abs(Math.cos(k * Math.PI * n));
+          hx = n ? 0.08 + 0.3 * Math.abs(Math.cos(k * Math.PI * n)) : 0.62;
           hy = s - 0.6;
           const clapIdx = Math.floor(k * n + 0.5);
           if (clapIdx !== this.lastClap && clapIdx > 0 && clapIdx <= n) { this.lastClap = clapIdx; events.push('clap'); }
         } else this.lastClap = 0;
-        P = { hip: pl.hip, pitch: pl.pitch, handL: V(hx, hy, pl.shoulderZ), handR: V(-hx, hy, pl.shoulderZ), footL: V(0.22, 0.1, -1.15), footR: V(-0.22, 0.1, -1.15) };
+        P = { hip: pl.hip, pitch: pl.pitch, handL: V(hx, hy, pl.shoulderZ), handR: V(-hx, hy, pl.shoulderZ), footL: V(0.22, toe, -1.15), footR: V(-0.22, toe, -1.15) };
         break;
       }
       case 'spiderman': {
@@ -551,12 +608,13 @@ class Character {
     this.updateFace(dt);
     // ease from the standing pose into the exercise, then follow it exactly
     if (this.blendT < 0.6) this._blend(damp(10, dt));
-    if (style === 'cosmic') {
+    if (style === 'cosmic' || aura) {
       this.aura.visible = true;
       this.aura.position.set(0, 0.25, 0);
       this.aura.scale.setScalar(1 + Math.sin(t * 6) * 0.1);
-      this.aura.material.color.setHSL((t * 0.3) % 1, 1, 0.6);
-    }
+      if (aura && aura !== 'rainbow') this.aura.material.color.setHex(aura).offsetHSL(0, 0, Math.sin(t * 5) * 0.08);
+      else this.aura.material.color.setHSL((t * 0.3) % 1, 1, 0.6);
+    } else this.aura.visible = false;
     return { events, depth: d };
   }
 }

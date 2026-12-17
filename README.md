@@ -30,7 +30,8 @@ no install, no internet and no server needed.
 2. **Push-ups → strength.** Walk onto a garden's push-up pad and press *Do Push-ups*. Each rep earns XP and cash.
    Every level gives **+3 💪 Strength** (shown top left) and a cash reward. Strength makes your egg throws go deeper.
 3. **Upgrade the pad.** Next to each pad is a glowing button with the price above it. Stand on it and **hold E**
-   (or hold the action button) to open the upgrade menu. There are 20 pads per garden (Yoga Mat → Cosmic Pad); each gives more XP and cash per rep.
+   (or hold the action button) to open the upgrade menu. There are **50 pads per garden** (Yoga Mat → Ultimate Pad); each gives more XP and cash per rep.
+   **Rebirth** (in the same menu): once a pad is high enough, pay to reset money and pads for a permanent push-up XP and cash multiplier (up to 50 rebirths).
    Push-up *styles* are free and only change the look; new ones unlock as you get stronger.
 4. **DROP! → pets.** Drops are free and eggs can't be bought: **your egg levels up every 3 levels** (more luck and a fancier shell).
    Stop the power meter in the gold **PERFECT** zone; the egg digs through 5 soil layers. Each dig hides
@@ -50,7 +51,7 @@ no install, no internet and no server needed.
   blink, wag their tails and have one of 5 **personalities** (Playful, Sleepy, Proud, Shy, Hyper) that decides their idle tricks.
   **7 rarities** (Common, Uncommon, Rare, Epic, Legendary, Mythical, Secret),
   luck bonuses, income, inventory, equip/unequip, *Equip Best*, selling, a hatch animation and a **Pet Dex**.
-- **20 pad upgrades per garden** (Yoga Mat → Cosmic Pad) bought at an in-world button, plus **20 free push-up styles**, each with its own animation (knee, wide, diamond, incline, decline, clap, spiderman, archer,
+- **50 pad upgrades per garden** (Yoga Mat → Ultimate Pad) bought at an in-world button, **rebirths**, plus **40 free push-up styles**, each with its own animation (knee, wide, diamond, incline, decline, clap, spiderman, archer,
   pike, hindu, superman, typewriter, one-arm, fingertip, double/triple clap, handstand, planche, cosmic one-finger).
   Pads decide XP and cash per rep; styles unlock with strength and only change the look.
 - **Economy:** money counter with income per second, free drops with an egg that levels up with you, 2x XP/Luck/Money potions, perks (Speed Sneakers,
