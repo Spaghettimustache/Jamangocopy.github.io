@@ -154,6 +154,7 @@ const Admin = {
       <div class="admBox">
       ${row('🎁 Give to', `<div class="admOpts">${players.map(([id, n]) => sel(this.target === id, 'target:' + id, n)).join('')}</div>${Net.online ? '' : '<div class="admNote">Not connected to a server, so you can only give to yourself.</div>'}`)}
       ${row('💰 Money', `<div class="admOpts">${btn('gift:money:1e6', '+$1M', 'green')}${btn('gift:money:1e9', '+$1B', 'green')}${btn('gift:money:1e12', '+$1T', 'green')}${btn('gift:money:1e15', '+$1Qa', 'green')}${this.target === 'me' ? btn('money:0', 'Reset to $0', 'red') : ''}</div>`)}
+      ${row('🤖 Bots: Claude, pilot jr, luke jr', `<div class="admOpts">${btn('bots:1', '🤖 Spawn bots', 'green')}${btn('bots:0', 'Remove bots', 'red')}</div>`)}
       ${row(`📏 Size of ${who} (until they refresh)`, `<div class="admOpts">${SIZES.map(([n, k]) => btn('gift:size:' + k, n, k === 1 ? 'green' : k < 1 ? 'blue' : 'orange')).join('')}</div>`)}
       ${row('💪 Strength', `<div class="admOpts">${btn('gift:str:1', '+3 💪')}${btn('gift:str:10', '+30 💪')}${btn('gift:str:50', '+150 💪')}</div>`)}
       ${row('🍀 Luck for the next throws', `<div class="admOpts">${btn('gift:luck:10:3', '10x • 3 throws')}${btn('gift:luck:100:3', '100x • 3 throws')}${btn('gift:luck:1000:1', '1,000x • 1 throw')}${btn('gift:luck:100000:1', '100,000x • 1 throw', 'orange')}</div>`)}
@@ -180,6 +181,7 @@ const Admin = {
     switch (k) {
       case 'target': this.target = v === 'me' ? 'me' : +v; break;
       case 'giftV': this.giftV = +v; break;
+      case 'bots': Owner.bots(v === '1'); return;
       case 'gift': {
         const kind = v, x = +parts[2], y = +parts[3];
         if (kind === 'money') this.give({ k: 'money', n: x });

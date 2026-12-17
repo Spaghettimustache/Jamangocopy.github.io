@@ -5232,6 +5232,7 @@ const UI = {
       case 'tCancel': Trade.cancel(); return;
       case 'kick': Owner.kick(+arg); return;
       case 'lkShout': Owner.shout(arg); return;
+      case 'lkBots': Owner.bots(arg === '1'); return;
       case 'lkSize': { const [id, k] = String(arg).split(':'); Owner.size(id === 'me' ? 'me' : +id, +k); return; }
       case 'lkShoutCustom': Owner.shout(($('lkText') || {}).value); return;
     }
@@ -5397,6 +5398,7 @@ const Admin = {
       <div class="admBox">
       ${row('🎁 Give to', `<div class="admOpts">${players.map(([id, n]) => sel(this.target === id, 'target:' + id, n)).join('')}</div>${Net.online ? '' : '<div class="admNote">Not connected to a server, so you can only give to yourself.</div>'}`)}
       ${row('💰 Money', `<div class="admOpts">${btn('gift:money:1e6', '+$1M', 'green')}${btn('gift:money:1e9', '+$1B', 'green')}${btn('gift:money:1e12', '+$1T', 'green')}${btn('gift:money:1e15', '+$1Qa', 'green')}${this.target === 'me' ? btn('money:0', 'Reset to $0', 'red') : ''}</div>`)}
+      ${row('🤖 Bots: Claude, pilot jr, luke jr', `<div class="admOpts">${btn('bots:1', '🤖 Spawn bots', 'green')}${btn('bots:0', 'Remove bots', 'red')}</div>`)}
       ${row(`📏 Size of ${who} (until they refresh)`, `<div class="admOpts">${SIZES.map(([n, k]) => btn('gift:size:' + k, n, k === 1 ? 'green' : k < 1 ? 'blue' : 'orange')).join('')}</div>`)}
       ${row('💪 Strength', `<div class="admOpts">${btn('gift:str:1', '+3 💪')}${btn('gift:str:10', '+30 💪')}${btn('gift:str:50', '+150 💪')}</div>`)}
       ${row('🍀 Luck for the next throws', `<div class="admOpts">${btn('gift:luck:10:3', '10x • 3 throws')}${btn('gift:luck:100:3', '100x • 3 throws')}${btn('gift:luck:1000:1', '1,000x • 1 throw')}${btn('gift:luck:100000:1', '100,000x • 1 throw', 'orange')}</div>`)}
@@ -5423,6 +5425,7 @@ const Admin = {
     switch (k) {
       case 'target': this.target = v === 'me' ? 'me' : +v; break;
       case 'giftV': this.giftV = +v; break;
+      case 'bots': Owner.bots(v === '1'); return;
       case 'gift': {
         const kind = v, x = +parts[2], y = +parts[3];
         if (kind === 'money') this.give({ k: 'money', n: x });
@@ -5591,7 +5594,7 @@ const Net = {
     const tag = World.textSprite([{ t: p.name }], { w: 420, h: 120, scale: 3.2, bgTop: 'rgba(20,24,40,0.7)', bgBot: 'rgba(20,24,40,0.7)' });
     tag.material.depthTest = false; tag.renderOrder = 5;
     Game.scene.add(tag);
-    const o = { id: p.id, slot: p.slot, name: p.name, str: p.str, ex: p.ex || 0, char, tag, buf: [], pets: [], petIds: [], yaw: 0 };
+    const o = { id: p.id, slot: p.slot, name: p.name, bot: !!p.bot, str: p.str, ex: p.ex || 0, char, tag, buf: [], pets: [], petIds: [], yaw: 0 };
     this.others.set(p.id, o);
     char.setChain(p.chain);
     char.useAvatar(Avatar.unpack(p.fit));
@@ -5599,7 +5602,7 @@ const Net = {
     this.drawTag(o); this.setPets(o, p.pets || []);
     if (UI.open === 'admin') UI.refresh();
   },
-  drawTag(o) { World.drawSprite(o.tag, [{ t: o.name, size: 50 }, { t: `💪 ${U.num(o.str || 0)}`, size: 36, c: '#ffe14d' }]); },
+  drawTag(o) { World.drawSprite(o.tag, [{ t: (o.bot ? '🤖 ' : '') + o.name, size: 50 }, { t: o.bot ? 'BOT' : `💪 ${U.num(o.str || 0)}`, size: 36, c: o.bot ? '#7fd6ff' : '#ffe14d' }]); },
   setPets(o, ids) {
     ids = ids.filter(n => PETS[n % 1000] && VARIANTS[Math.floor(n / 1000)]).slice(0, 3);
     if (ids.join() === o.petIds.join()) return;
@@ -5848,6 +5851,21 @@ const Owner = {
     Net.sendInfo(); Net.send({ t: 'gift', to: id, g: { k: 'size', n: k } });
     const o = Net.others.get(id); UI.toast(`📏 Made <b>${U.esc(o.name)}</b> ${(SIZES.find(x => x[1] === k) || ['?'])[0]}`, '#b38bff');
   },
+  // spawn / remove the 3 bots (Claude, pilot jr, luke jr) in your server, in the garden you're standing in
+  bots(on) {
+    if (!Admin.lkOn()) return;
+    if (!Net.online) { UI.toast('You need to be online to spawn bots.', '#ff6b6b'); return; }
+    if (!on) { Net.send({ t: 'bots', on: false }); UI.toast('🤖 Bots removed'); return; }
+    const P = Game.player.pos;
+    let g = World.gardens[0], bd = Infinity;
+    World.gardens.forEach(x => { const d = Math.hypot(x.cx - P.x, x.cz - P.z); if (d < bd) { bd = d; g = x; } });
+    const r = v => +v.toFixed(2);
+    const map = { plots: g.plots.map(p => [r(p.pos.x), r(p.pos.z)]), station: [r(g.station.pos.x), r(g.station.pos.z), +g.station.yaw.toFixed(3)],
+      drop: [r(g.drop.pos.x), r(g.drop.pos.z)], c: [r(g.cx), r(g.cz)] };
+    Net.sendInfo(); Net.send({ t: 'bots', on: true, map });
+    const free = CONFIG.MAX_PLAYERS - 1 - [...Net.others.values()].filter(o => !o.bot).length;
+    UI.toast(free >= 3 ? '🤖 Spawned <b>Claude</b>, <b>pilot jr</b> and <b>luke jr</b>!' : free > 0 ? `🤖 Server is almost full: spawned ${free} bot${free > 1 ? 's' : ''}` : '⚠️ Server is full, no room for bots', '#3d9bff');
+  },
   shout(text) {
     if (!Admin.lkOn()) return;
     text = String(text || 'LK').replace(/[<>]/g, '').trim().slice(0, 40) || 'LK';
@@ -5878,9 +5896,10 @@ const Owner = {
     return `<p class="note">${Admin.on() ? 'Owner link: you have this menu and the 👑 Admin panel.' : 'LK link: only you can see this menu.'} <b>Shout</b> puts a giant message on every player's screen on every server. Press <b>Q</b> to hide the button.</p>
       <div class="row"><div class="rowIcon">📣</div><div class="rowInfo"><b>LK Shout</b><span>Shows a big “LK” for everyone</span></div><button class="btn green" data-act="lkShout" data-arg="LK">📣 SHOUT LK</button></div>
       <div class="row"><div class="rowIcon">✏️</div><div class="rowInfo"><b>Custom shout</b><input id="lkText" maxlength="40" placeholder="Type a message"></div><button class="btn" data-act="lkShoutCustom">📣 Shout</button></div>
+      <div class="row"><div class="rowIcon">🤖</div><div class="rowInfo"><b>Bots</b><span>Claude, pilot jr and luke jr join your server (they walk, do push-ups, emote and chat)</span></div><button class="btn green" data-act="lkBots" data-arg="1">🤖 Spawn bots</button><button class="btn red" data-act="lkBots" data-arg="0">Remove</button></div>
       <h3 class="secT">Players: kick (closes their tab) or make them small / big</h3>
       ${who('🙋', U.esc(S.name) + ' (you)', 'kick yourself or change your size', 'me', Net.online)}
-      ${others.map(o => who('🙂', U.esc(o.name), '💪 ' + U.num(o.str || 0), o.id, true)).join('') || '<div class="empty small">Nobody else is on your server.</div>'}`;
+      ${others.map(o => who(o.bot ? '🤖' : '🙂', U.esc(o.name), o.bot ? 'bot • kick removes it' : '💪 ' + U.num(o.str || 0), o.id, true)).join('') || '<div class="empty small">Nobody else is on your server.</div>'}`;
   },
 };
 

@@ -169,6 +169,21 @@ const Owner = {
     Net.sendInfo(); Net.send({ t: 'gift', to: id, g: { k: 'size', n: k } });
     const o = Net.others.get(id); UI.toast(`📏 Made <b>${U.esc(o.name)}</b> ${(SIZES.find(x => x[1] === k) || ['?'])[0]}`, '#b38bff');
   },
+  // spawn / remove the 3 bots (Claude, pilot jr, luke jr) in your server, in the garden you're standing in
+  bots(on) {
+    if (!Admin.lkOn()) return;
+    if (!Net.online) { UI.toast('You need to be online to spawn bots.', '#ff6b6b'); return; }
+    if (!on) { Net.send({ t: 'bots', on: false }); UI.toast('🤖 Bots removed'); return; }
+    const P = Game.player.pos;
+    let g = World.gardens[0], bd = Infinity;
+    World.gardens.forEach(x => { const d = Math.hypot(x.cx - P.x, x.cz - P.z); if (d < bd) { bd = d; g = x; } });
+    const r = v => +v.toFixed(2);
+    const map = { plots: g.plots.map(p => [r(p.pos.x), r(p.pos.z)]), station: [r(g.station.pos.x), r(g.station.pos.z), +g.station.yaw.toFixed(3)],
+      drop: [r(g.drop.pos.x), r(g.drop.pos.z)], c: [r(g.cx), r(g.cz)] };
+    Net.sendInfo(); Net.send({ t: 'bots', on: true, map });
+    const free = CONFIG.MAX_PLAYERS - 1 - [...Net.others.values()].filter(o => !o.bot).length;
+    UI.toast(free >= 3 ? '🤖 Spawned <b>Claude</b>, <b>pilot jr</b> and <b>luke jr</b>!' : free > 0 ? `🤖 Server is almost full: spawned ${free} bot${free > 1 ? 's' : ''}` : '⚠️ Server is full, no room for bots', '#3d9bff');
+  },
   shout(text) {
     if (!Admin.lkOn()) return;
     text = String(text || 'LK').replace(/[<>]/g, '').trim().slice(0, 40) || 'LK';
@@ -199,9 +214,10 @@ const Owner = {
     return `<p class="note">${Admin.on() ? 'Owner link: you have this menu and the 👑 Admin panel.' : 'LK link: only you can see this menu.'} <b>Shout</b> puts a giant message on every player's screen on every server. Press <b>Q</b> to hide the button.</p>
       <div class="row"><div class="rowIcon">📣</div><div class="rowInfo"><b>LK Shout</b><span>Shows a big “LK” for everyone</span></div><button class="btn green" data-act="lkShout" data-arg="LK">📣 SHOUT LK</button></div>
       <div class="row"><div class="rowIcon">✏️</div><div class="rowInfo"><b>Custom shout</b><input id="lkText" maxlength="40" placeholder="Type a message"></div><button class="btn" data-act="lkShoutCustom">📣 Shout</button></div>
+      <div class="row"><div class="rowIcon">🤖</div><div class="rowInfo"><b>Bots</b><span>Claude, pilot jr and luke jr join your server (they walk, do push-ups, emote and chat)</span></div><button class="btn green" data-act="lkBots" data-arg="1">🤖 Spawn bots</button><button class="btn red" data-act="lkBots" data-arg="0">Remove</button></div>
       <h3 class="secT">Players: kick (closes their tab) or make them small / big</h3>
       ${who('🙋', U.esc(S.name) + ' (you)', 'kick yourself or change your size', 'me', Net.online)}
-      ${others.map(o => who('🙂', U.esc(o.name), '💪 ' + U.num(o.str || 0), o.id, true)).join('') || '<div class="empty small">Nobody else is on your server.</div>'}`;
+      ${others.map(o => who(o.bot ? '🤖' : '🙂', U.esc(o.name), o.bot ? 'bot • kick removes it' : '💪 ' + U.num(o.str || 0), o.id, true)).join('') || '<div class="empty small">Nobody else is on your server.</div>'}`;
   },
 };
 

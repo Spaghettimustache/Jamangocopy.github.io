@@ -123,7 +123,7 @@ const Net = {
     const tag = World.textSprite([{ t: p.name }], { w: 420, h: 120, scale: 3.2, bgTop: 'rgba(20,24,40,0.7)', bgBot: 'rgba(20,24,40,0.7)' });
     tag.material.depthTest = false; tag.renderOrder = 5;
     Game.scene.add(tag);
-    const o = { id: p.id, slot: p.slot, name: p.name, str: p.str, ex: p.ex || 0, char, tag, buf: [], pets: [], petIds: [], yaw: 0 };
+    const o = { id: p.id, slot: p.slot, name: p.name, bot: !!p.bot, str: p.str, ex: p.ex || 0, char, tag, buf: [], pets: [], petIds: [], yaw: 0 };
     this.others.set(p.id, o);
     char.setChain(p.chain);
     char.useAvatar(Avatar.unpack(p.fit));
@@ -131,7 +131,7 @@ const Net = {
     this.drawTag(o); this.setPets(o, p.pets || []);
     if (UI.open === 'admin') UI.refresh();
   },
-  drawTag(o) { World.drawSprite(o.tag, [{ t: o.name, size: 50 }, { t: `💪 ${U.num(o.str || 0)}`, size: 36, c: '#ffe14d' }]); },
+  drawTag(o) { World.drawSprite(o.tag, [{ t: (o.bot ? '🤖 ' : '') + o.name, size: 50 }, { t: o.bot ? 'BOT' : `💪 ${U.num(o.str || 0)}`, size: 36, c: o.bot ? '#7fd6ff' : '#ffe14d' }]); },
   setPets(o, ids) {
     ids = ids.filter(n => PETS[n % 1000] && VARIANTS[Math.floor(n / 1000)]).slice(0, 3);
     if (ids.join() === o.petIds.join()) return;

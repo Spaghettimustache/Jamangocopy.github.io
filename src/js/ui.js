@@ -412,6 +412,7 @@ const UI = {
       case 'tCancel': Trade.cancel(); return;
       case 'kick': Owner.kick(+arg); return;
       case 'lkShout': Owner.shout(arg); return;
+      case 'lkBots': Owner.bots(arg === '1'); return;
       case 'lkSize': { const [id, k] = String(arg).split(':'); Owner.size(id === 'me' ? 'me' : +id, +k); return; }
       case 'lkShoutCustom': Owner.shout(($('lkText') || {}).value); return;
     }

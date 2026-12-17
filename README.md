@@ -88,6 +88,9 @@ button appears in the HUD.
   *Kick* removes a player (you can kick yourself too). Kicked players get disconnected and the game tries to close their tab;
   browsers only let a page close tabs it opened itself, so if the tab stays open they see a "You were kicked" screen instead.
   *Size* makes you or any player Tiny, Small, Normal, Big or Giant (also in the Admin panel's Give to).
+  *🤖 Bots* spawns **Claude**, **pilot jr** and **luke jr** into your server (also in the Admin panel). They take free plots,
+  walk around the garden you're in, do push-ups, emote, jump and chat, and answer when you say their name. Kick removes one;
+  *Remove* takes them all away, and they leave when the last real player does.
 - **Give to** any player on your server (or yourself): money, strength, luck for their next throws, their **next throw**
   (any rarity, Normal / Gold / Diamond), any pet (Normal / Gold / Diamond) and the **custom S chain**.
 - Cheats for yourself: XP and luck multipliers, force every hatch (rarity and variant), walk speed, fly, unlock everything, free drops, complete the Dex.

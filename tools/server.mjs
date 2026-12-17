@@ -7,6 +7,7 @@
 //   client -> {t:'info', name, str, pets, ex, chain, owner}  /  {t:'hatch', pet}
 //   client -> {t:'gift', to, g}  (owner panel only)  ->  target gets {t:'gift', from, g}
 //   client -> {t:'chat', m}                       ->  room gets {t:'chat', id, name, m}
+//   client -> {t:'bots', on, map}             (owner or LK link) -> spawns / removes the 3 bots in that server
 //   client -> {t:'kick', to} / {t:'shout', m}     (owner or LK link) -> target gets {t:'kicked'} / everyone gets {t:'shout', from, m}
 //   trading:  {t:'treq', to} -> {t:'treq', from, name};  {t:'tacc', from} / {t:'tdeny', from}
 //             {t:'toffer', pets:[n..]}, {t:'tready', on}, {t:'tcancel'}  ->  {t:'tstate', ...}, {t:'tdone', give, get}, {t:'tend', why}
@@ -154,9 +155,97 @@ function pickRoom(want) {
   rooms.set(room.id, room);
   return room;
 }
-const pub = p => ({ id: p.id, slot: p.slot, name: p.name, str: p.str, pets: p.pets, ex: p.ex, chain: p.chain, owner: p.owner, fit: p.fit, sz: p.sz, x: p.s[0], z: p.s[2] });
+const pub = p => ({ id: p.id, slot: p.slot, name: p.name, str: p.str, pets: p.pets, ex: p.ex, chain: p.chain, owner: p.owner, fit: p.fit, sz: p.sz, bot: !!p.bot, x: p.s[0], z: p.s[2] });
 const sendTo = (p, msg) => p.sock.send(JSON.stringify(msg));
 const byId = id => { for (const c of clients) if (c.id === id && c.room) return c; return null; };
+const realCount = room => { let n = 0; for (const p of room.players.values()) if (!p.bot) n++; return n; };
+
+/* ---- bots: 3 friendly fake players an owner / LK can spawn into their server ----
+   They walk between their plot, the push-up mat and the egg spot of the garden the spawner was in,
+   do push-ups, play emotes, jump, and chat (and answer when someone says their name). */
+const BOTS = [
+  { name: 'Claude', str: 4200, pets: [1005, 33, 61], fit: [2, 7, 9, 11, 13, -1, 18, -1] },
+  { name: 'pilot jr', str: 1800, pets: [2012, 40], fit: [4, 6, 10, 12, -1, 17, -1, 21] },
+  { name: 'luke jr', str: 950, pets: [22, 1047, 8], fit: [1, 8, 10, 12, 14, -1, -1, 20] },
+];
+const BOT_LINES = ['push-up time 💪', 'this garden is so cool', 'anyone got a Divine yet??', 'just hit a new rep record', 'nice pets!',
+  'gg', 'who wants to race to the mat', 'my arms hurt lol', 'one more set!', 'I love this game', 'drop an egg, I believe in you 🍀', 'lets gooo'];
+const BOT_REPLIES = ['hi!! 👋', 'yo what\'s up', 'that\'s me 😄', 'hey! wanna do push-ups?', 'I\'m a bot but I still train hard 🤖💪', 'hello friend', 'lol', 'yes?'];
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const fake = { send() {}, open: true, close() {}, ping() {} };
+const pt = v => Array.isArray(v) && v.length >= 2 && v.every(Number.isFinite) && Math.abs(v[0]) < 5000 && Math.abs(v[1]) < 5000;
+function readMap(m) {
+  if (!m || !Array.isArray(m.plots) || m.plots.length !== MAX_PLAYERS || !m.plots.every(pt) || !pt(m.station) || !pt(m.drop) || !pt(m.c)) return null;
+  return { plots: m.plots.map(v => [+v[0], +v[1]]), station: [+m.station[0], +m.station[1], Number(m.station[2]) || 0], drop: [+m.drop[0], +m.drop[1]], c: [+m.c[0], +m.c[1]] };
+}
+function removeBots(room) {
+  for (const p of [...room.players.values()]) if (p.bot) { room.players.delete(p.id); broadcast(room, { t: 'leave', id: p.id }); }
+}
+function spawnBots(room, map) {
+  room.map = map;
+  for (const b of BOTS) {
+    let bot = [...room.players.values()].find(p => p.bot && p.name === b.name);
+    if (!bot) {
+      const used = new Set([...room.players.values()].map(p => p.slot));
+      let slot = -1; for (let k = 0; k < MAX_PLAYERS; k++) if (!used.has(k)) { slot = k; break; }
+      if (slot < 0) break;                                       // server is full
+      bot = { id: nextId++, bot: true, sock: fake, room, slot, name: b.name, str: b.str, pets: b.pets, ex: 0, chain: false, owner: false, fit: b.fit, sz: 1,
+        s: [0, 0, 0, 0, 0, 1, 0, 0], st: 'idle', t: 1 + Math.random() * 2, vy: 0, chatT: 20 + Math.random() * 40 };
+      room.players.set(bot.id, bot);
+    }
+    const h = map.plots[bot.slot];
+    bot.s = [h[0], 0, h[1], 0, 0, 1, 0, 0]; bot.st = 'idle'; bot.t = 1 + Math.random() * 2;
+    broadcast(room, { t: 'leave', id: bot.id });                  // (re)announce at the new spot
+    broadcast(room, { t: 'join', p: pub(bot) });
+  }
+}
+function botSay(bot, text) { broadcast(bot.room, { t: 'chat', id: bot.id, name: bot.name, m: text, owner: false }); }
+function botThink(bot) {
+  const map = bot.room.map, home = map.plots[bot.slot], r = Math.random();
+  const others = [...bot.room.players.values()].filter(p => p.bot && p !== bot);
+  const matBusy = others.some(p => p.st === 'push' || (p.st === 'walk' && p.next === 'push'));
+  const go = (x, z, next) => { bot.st = 'walk'; bot.to = [x, z]; bot.next = next; };
+  const near = ([x, z], d) => [x + (Math.random() - 0.5) * d, z + (Math.random() - 0.5) * d];
+  if (r < 0.3 && !matBusy) go(map.station[0], map.station[1], 'push');
+  else if (r < 0.45) go(...near(map.drop, 4), 'emote');
+  else if (r < 0.65) go(...near(home, 3), 'idle');
+  else if (r < 0.8) go(...near(map.c, 10), 'emote');
+  else { bot.st = 'emote'; bot.ex = Math.floor(Math.random() * 24); bot.t = 3 + Math.random() * 2; }
+}
+function botTick(bot, dt) {
+  const s = bot.s;
+  bot.t -= dt; bot.chatT -= dt;
+  if (bot.chatT <= 0) { bot.chatT = 45 + Math.random() * 60; botSay(bot, pick(BOT_LINES)); }
+  if (bot.reply && (bot.reply.t -= dt) <= 0) { botSay(bot, bot.reply.m); bot.reply = null; }
+  // jumping: a little hop now and then while walking
+  if (s[1] > 0 || bot.vy > 0) { bot.vy -= 30 * dt; s[1] = Math.max(0, s[1] + bot.vy * dt); if (s[1] === 0) bot.vy = 0; }
+  const grounded = s[1] === 0 ? 1 : 0;
+  if (bot.st === 'walk') {
+    const dx = bot.to[0] - s[0], dz = bot.to[1] - s[2], d = Math.hypot(dx, dz), sp = 7.5;
+    if (Math.random() < dt * 0.15 && grounded) bot.vy = 9;
+    if (d < 0.4) {
+      if (bot.next === 'push') { bot.st = 'push'; bot.t = 10 + Math.random() * 12; bot.ex = Math.floor(Math.random() * 7); bot.ph = 0; }
+      else if (bot.next === 'emote') { bot.st = 'emote'; bot.ex = Math.floor(Math.random() * 24); bot.t = 3 + Math.random() * 3; }
+      else { bot.st = 'idle'; bot.t = 1.5 + Math.random() * 3; }
+    } else {
+      const k = Math.min(1, sp * dt / d);
+      s[0] += dx * k; s[2] += dz * k; s[3] = Math.atan2(dx, dz); s[4] = sp; s[5] = grounded; s[6] = 0; s[7] = 0;
+    }
+    return;
+  }
+  if (bot.st === 'push') {
+    const st = bot.room.map.station;
+    bot.ph = (bot.ph + dt * 0.75) % 1;
+    s[0] = st[0]; s[1] = 0.3; s[2] = st[1]; s[3] = st[2]; s[4] = 0; s[5] = 1 | (1 << 1); s[6] = bot.ex; s[7] = +bot.ph.toFixed(3);
+    if (bot.t <= 0) { s[1] = 0; botThink(bot); }
+    return;
+  }
+  if (bot.st === 'emote') { s[4] = 0; s[5] = grounded | (3 << 1); s[6] = bot.ex; s[7] = 0; if (bot.t <= 0) { bot.st = 'idle'; bot.t = 0.5 + Math.random() * 1.5; } return; }
+  s[4] = 0; s[5] = grounded; s[6] = 0; s[7] = 0;                  // idle
+  if (bot.t <= 0) botThink(bot);
+}
+setInterval(() => { for (const room of rooms.values()) if (room.map) for (const p of room.players.values()) if (p.bot) botTick(p, 0.1); }, 100);
+
 // chat: strip markup / control characters and mask a few rude words
 const BAD = /\b(fuck\w*|shit\w*|bitch\w*|cunt\w*|nigg\w*|fag\w*|retard\w*|whore\w*|slut\w*|dick\w*|pussy\w*|asshole\w*)\b/gi;
 const chatText = (s, n = 120) => String(s || '').replace(/[<>\u0000-\u001f\u007f]/g, '').replace(BAD, w => '#'.repeat(w.length)).trim().slice(0, n);
@@ -206,7 +295,15 @@ function onConnect(sock, ip) {
       if (!txt || now - (me.chatT || 0) < 900) return;
       me.chatT = now;
       broadcast(me.room, { t: 'chat', id: me.id, name: me.name, m: txt, owner: !!me.owner }, me);
+      const low = txt.toLowerCase();
+      for (const p of me.room.players.values()) if (p.bot && !p.reply && (low.includes(p.name.toLowerCase()) || (low.includes('bot') && Math.random() < 0.4)))
+        p.reply = { t: 1 + Math.random() * 1.5, m: pick(BOT_REPLIES) };
+    } else if (m.t === 'bots' && (me.owner || me.lk)) {
+      if (m.on) { const map = readMap(m.map); if (map) spawnBots(me.room, map); }
+      else { removeBots(me.room); me.room.map = null; }
     } else if (m.t === 'kick' && (me.owner || me.lk) && Number.isInteger(m.to)) {
+      const bot = me.room.players.get(m.to);
+      if (bot && bot.bot) { me.room.players.delete(bot.id); broadcast(me.room, { t: 'leave', id: bot.id }); return; }
       const c = m.to === me.id ? me : byId(m.to);
       if (c) { sendTo(c, { t: 'kicked', by: me.name }); setTimeout(() => c.sock.close(), 400); }
     } else if (m.t === 'shout' && (me.owner || me.lk)) {
@@ -216,6 +313,7 @@ function onConnect(sock, ip) {
       for (const c of clients) if (c.room) c.sock.send(out);
     } else if (m.t === 'treq' && Number.isInteger(m.to) && m.to !== me.id) {
       const c = me.room.players.get(m.to);
+      if (c && c.bot) return sendTo(me, { t: 'tend', why: `${c.name} is a bot 🤖 and can't trade` });
       if (!c || me.trade || Date.now() - (me.treqT || 0) < 2000) return;
       me.treqT = Date.now(); me.treqTo = c.id;
       if (c.trade) return sendTo(me, { t: 'tend', why: `${c.name} is already trading` });
@@ -248,6 +346,8 @@ function onConnect(sock, ip) {
       // owner panel gifts: relayed to one player (any server). Small objects only.
       const g = m.g, txt = JSON.stringify(g);
       if (txt.length > 200 || typeof g.k !== 'string') return;
+      const bot = me.room.players.get(m.to);
+      if (bot && bot.bot) { if (g.k === 'size') { bot.sz = Math.max(0.2, Math.min(4, Number(g.n) || 1)); broadcast(me.room, { t: 'info', id: bot.id, name: bot.name, str: bot.str, pets: bot.pets, ex: 0, chain: false, owner: false, fit: bot.fit, sz: bot.sz }); } return; }
       for (const c of clients) if (c.id === m.to && c.room) { c.sock.send(JSON.stringify({ t: 'gift', from: me.name, g })); break; }
     }
   };
@@ -257,7 +357,7 @@ function onConnect(sock, ip) {
     const room = me.room; if (!room) return;
     room.players.delete(me.id);
     broadcast(room, { t: 'leave', id: me.id });
-    if (!room.players.size) rooms.delete(room.id);
+    if (!realCount(room)) rooms.delete(room.id);            // bots leave with the last real player
   };
 }
 function readInfo(m) {
