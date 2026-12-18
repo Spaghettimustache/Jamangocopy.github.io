@@ -76,7 +76,7 @@ const Sound = {
       case 'crack': this.noise(0.12, 0.3, 2500); this.tone(1200, 0.05, 'square', 0.08, -600); break;
       case 'hatch': {
         const r = arg || 0;
-        const base = [523, 587, 659, 698, 784, 880, 988, 1047, 1175, 1319, 1397][Math.min(10, r)];
+        const base = [523, 587, 659, 698, 784, 880, 988, 1047, 1175, 1319, 1397, 1568, 1760, 2093][Math.min(13, r)];
         const seq = r >= 7 ? [0, 4, 7, 12, 16, 19, 24, 28, 31, 36] : r >= 4 ? [0, 4, 7, 12, 16, 19, 24] : r >= 2 ? [0, 4, 7, 12] : [0, 7, 12];
         seq.forEach((st, i) => this.tone(base * Math.pow(2, st / 12), 0.3, r >= 5 ? 'sawtooth' : 'square', 0.13, 0, i * 0.07));
         this.noise(0.6, 0.15, 4000);

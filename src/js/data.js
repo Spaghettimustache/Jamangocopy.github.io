@@ -36,12 +36,16 @@ const RARITIES = [
   { id: 'cosmic',    name: 'Cosmic',    color: '#8a5cff', luck: 5,    money: 15000 },
   { id: 'celestial', name: 'Celestial', color: '#7ff6ff', luck: 8,    money: 60000 },
   { id: 'divine',    name: 'Divine',    color: '#ffe9a8', luck: 13,   money: 250000 },
+  // these three pay a fixed amount, more in later gardens: Eternal $T/s, Omega $Qa/s, Infinity $Qi/s
+  { id: 'eternal',   name: 'Eternal',   color: '#5dffb0', luck: 20,   money: 1e12, fixed: true },
+  { id: 'omega',     name: 'Omega',     color: '#ff4df0', luck: 32,   money: 1e15, fixed: true },
+  { id: 'infinity',  name: 'Infinity',  color: '#ffffff', luck: 50,   money: 1e18, fixed: true },
 ];
 // Base "1 in N" chance per rarity (before luck). Common is the fallback.
 // Throws give a LOT of luck (hundreds of x), so the odds are big too.
 // player sizes from the owner / LK menus: [label, scale]
 const SIZES = [['🐜 Tiny', 0.35], ['🔽 Small', 0.6], ['↺ Normal', 1], ['🔼 Big', 1.8], ['🦖 Giant', 3]];
-const RARITY_ODDS = [1, 80, 900, 12000, 150000, 2.5e6, 2.5e8, 5e9, 1e11, 2.5e12, 1e14];
+const RARITY_ODDS = [1, 80, 900, 12000, 150000, 2.5e6, 2.5e8, 5e9, 1e11, 2.5e12, 1e14, 2e15, 5e16, 1e18];
 
 /* Pet variants: any hatch can come out Gold or Diamond (luck helps a little). */
 const VARIANTS = [
@@ -58,6 +62,26 @@ function rollVariant(luck) {
 }
 // stats of an owned pet {p: id, v: variant}
 const petIncome = inst => PETS[inst.p].income * VARIANTS[inst.v || 0].mult;
+// luck past 1,000x grows much slower (depth, pets and egg level), so the top pets stay rare.
+// Admin luck and luck gifts are multiplied on top, unsoftened.
+const LUCK_SOFT = 1000;
+function softLuck(x) { return x <= LUCK_SOFT ? x : LUCK_SOFT * Math.pow(x / LUCK_SOFT, 0.7); }
+// every 100,000 m underground is a new LEVEL with its own colour; each level adds +1x luck (level 2 = x3)
+const DEEP_STEP = 100000;
+const DEEP_LEVELS = [
+  ['Ruby Depths', '#c0263b'], ['Amber Core', '#e07b00'], ['Emerald Caves', '#1e9e5a'], ['Sapphire Abyss', '#1f4fd1'],
+  ['Amethyst Rift', '#7a3fd1'], ['Obsidian Void', '#2a2038'], ['Magma Sea', '#ff4a12'], ['Frozen Core', '#5cc8f0'],
+  ['Golden Vault', '#d9a300'], ['Crystal Heart', '#c06bff'], ['Toxic Depths', '#5fd12a'], ['Shadow Realm', '#3a1466'],
+  ['Starlight Core', '#e8d24a'], ['Nebula Deep', '#e03ad0'], ['Inner Sun', '#ffb000'],
+];
+function deepLevel(d) { return Math.floor(Math.max(0, d) / DEEP_STEP); }
+function deepInfo(n) {
+  if (n <= 0) return null;
+  if (n <= DEEP_LEVELS.length) return { n, name: DEEP_LEVELS[n - 1][0], color: DEEP_LEVELS[n - 1][1] };
+  return { n, name: 'Endless Depths', color: `hsl(${(n * 47) % 360}, 75%, 45%)` };
+}
+const fmtM = d => (d >= 1000 ? Math.floor(d).toLocaleString('en-US') : d.toFixed(2)) + ' m';
+const deepLuck = d => 1 + deepLevel(d);
 const petLuck = inst => PETS[inst.p].luck * VARIANTS[inst.v || 0].mult;
 const petSell = inst => PETS[inst.p].sell * VARIANTS[inst.v || 0].mult;
 // pet luck bonus as text: small ones in %, big ones as "+6.2Kx"
@@ -320,13 +344,94 @@ const PETS = [
   { g: 5, r: 10, n: 'Divine Ember Titan', t: 'golem', c: 0xfff6e6, a: 0xff5a1f, f: ['crown_fire', 'halo', 'cracks', 'stars'] },
   { g: 6, r: 10, n: 'Divine Prism Unicorn', t: 'quad', c: 0xffffff, a: 0xd77bff, f: ['horn', 'mane', 'wings', 'halo', 'tall', 'crystals'] },
   { g: 7, r: 10, n: 'Divine Infinity Golem', t: 'golem', c: 0xfffff0, a: 0xb15cff, f: ['crown', 'halo', 'stars', 'aurora'] },
+  /* ---- 80 more: Eternal ($T/s), Omega ($Qa/s) and Infinity ($Qi/s) ---- */
+  { g: 0, r: 11, n: 'Eternal Bloom Lion', t: 'quad', c: 0xfff6c8, a: 0x5dffb0, f: ['mane', 'crown', 'halo', 'tail'] },
+  { g: 0, r: 11, n: 'Eternal Clover Fox', t: 'quad', c: 0xeafff2, a: 0x5dffb0, f: ['ears_cat', 'tail_fluffy', 'halo', 'stars'] },
+  { g: 0, r: 11, n: 'Eternal Honey Titan', t: 'golem', c: 0xffe28a, a: 0x5dffb0, f: ['crown', 'halo', 'crystals'] },
+  { g: 0, r: 11, n: 'Eternal Petal Pegasus', t: 'quad', c: 0xffffff, a: 0xff8fd8, f: ['wings', 'mane', 'tail', 'tall', 'halo'] },
+  { g: 0, r: 12, n: 'Omega Sunflare Griffin', t: 'quad', c: 0xffd23f, a: 0xff4df0, f: ['wings', 'beak', 'crest', 'crown', 'stars'] },
+  { g: 0, r: 12, n: 'Omega Garden Wyrm', t: 'quad', c: 0x3fae6a, a: 0xff4df0, f: ['wings', 'horns', 'spikes', 'tail', 'aurora'] },
+  { g: 0, r: 12, n: 'Omega Queen Bee', t: 'bug', c: 0xffd23f, a: 0xff4df0, f: ['wings', 'crown', 'antennae', 'stripes', 'halo'] },
+  { g: 0, r: 13, n: 'Infinity Meadow Dragon', t: 'quad', c: 0xffffff, a: 0x5dffb0, f: ['wings', 'horns', 'halo', 'mane', 'crown', 'stars'] },
+  { g: 0, r: 13, n: 'Infinity Sun Phoenix', t: 'bird', c: 0xfff6c8, a: 0xff8a00, f: ['wings', 'crest', 'tail_long', 'halo', 'stars'] },
+  { g: 0, r: 13, n: 'Infinity Rainbow Unicorn', t: 'quad', c: 0xffffff, a: 0xff7af6, f: ['horn', 'mane', 'wings', 'halo', 'tall', 'aurora'] },
+  { g: 1, r: 11, n: 'Eternal Candy Dragon', t: 'quad', c: 0xffd6f6, a: 0x5dffb0, f: ['wings', 'horns', 'stripes', 'halo'] },
+  { g: 1, r: 11, n: 'Eternal Gummy Bear King', t: 'quad', c: 0xff7bb0, a: 0xffffff, f: ['ears_round', 'crown', 'big', 'halo'] },
+  { g: 1, r: 11, n: 'Eternal Frosting Fox', t: 'quad', c: 0xffffff, a: 0xff8fd8, f: ['ears_cat', 'tail_fluffy', 'halo', 'stars'] },
+  { g: 1, r: 11, n: 'Eternal Lollipop Slime', t: 'blob', c: 0xff4d6d, a: 0x5dffb0, f: ['halo', 'stars', 'aurora'] },
+  { g: 1, r: 12, n: 'Omega Sugar Titan', t: 'golem', c: 0xffb3e0, a: 0xff4df0, f: ['crown', 'cracks', 'stars', 'halo'] },
+  { g: 1, r: 12, n: 'Omega Peppermint Phoenix', t: 'bird', c: 0xffffff, a: 0xff3b5c, f: ['wings', 'crest', 'tail_long', 'stars'] },
+  { g: 1, r: 12, n: 'Omega Cotton Cloud Whale', t: 'fish', c: 0xffd6f6, a: 0x9fd6ff, f: ['fins', 'big', 'halo', 'aurora'] },
+  { g: 1, r: 13, n: 'Infinity Candy Kingdom Dragon', t: 'quad', c: 0xfff0fa, a: 0xff4df0, f: ['wings', 'horns', 'crown', 'halo', 'mane', 'stars'] },
+  { g: 1, r: 13, n: 'Infinity Sprinkle Seraph', t: 'bird', c: 0xffffff, a: 0xff7af6, f: ['wings', 'halo', 'crest', 'tail_long', 'aurora'] },
+  { g: 1, r: 13, n: 'Infinity Sweet Unicorn', t: 'quad', c: 0xffffff, a: 0xffb3e0, f: ['horn', 'mane', 'wings', 'halo', 'tall', 'stars'] },
+  { g: 2, r: 11, n: 'Eternal Mushroom Monarch', t: 'golem', c: 0xff3d3d, a: 0x5dffb0, f: ['cap', 'crown', 'halo'] },
+  { g: 2, r: 11, n: 'Eternal Spore Stag', t: 'quad', c: 0x6fffe9, a: 0x5dffb0, f: ['antlers', 'cap', 'tall', 'halo'] },
+  { g: 2, r: 11, n: 'Eternal Glow Moth', t: 'bug', c: 0x2b1b5a, a: 0x5dffb0, f: ['wings', 'antennae', 'halo', 'aurora'] },
+  { g: 2, r: 11, n: 'Eternal Truffle Boar', t: 'quad', c: 0x5a3a2a, a: 0x5dffb0, f: ['tusks', 'ears_round', 'big', 'halo'] },
+  { g: 2, r: 12, n: 'Omega Fungal Dragon', t: 'quad', c: 0x7a4bb0, a: 0xff4df0, f: ['wings_bat', 'horns', 'cap', 'spikes', 'tail'] },
+  { g: 2, r: 12, n: 'Omega Mycelium Titan', t: 'golem', c: 0x140c2a, a: 0xff4df0, f: ['cap', 'cracks', 'stars', 'crown'] },
+  { g: 2, r: 12, n: 'Omega Faerie Toad', t: 'hopper', c: 0x6fffe9, a: 0xff4df0, f: ['eyes_top', 'crown', 'halo', 'stars'] },
+  { g: 2, r: 13, n: 'Infinity Moonshroom Dragon', t: 'quad', c: 0xf0e6ff, a: 0x6fffe9, f: ['wings', 'horns', 'cap', 'halo', 'crown', 'stars'] },
+  { g: 2, r: 13, n: 'Infinity Spore Seraph', t: 'bird', c: 0xe9ecff, a: 0x6fffe9, f: ['wings', 'halo', 'crest', 'tail_long', 'aurora'] },
+  { g: 2, r: 13, n: 'Infinity Forest Spirit', t: 'quad', c: 0xffffff, a: 0x5dffb0, f: ['antlers', 'halo', 'tall', 'mane', 'stars'] },
+  { g: 3, r: 11, n: 'Eternal Sand Sphinx', t: 'quad', c: 0xe0c080, a: 0x5dffb0, f: ['headdress', 'wings', 'halo', 'tail'] },
+  { g: 3, r: 11, n: 'Eternal Scarab Emperor', t: 'bug', c: 0xffd23f, a: 0x5dffb0, f: ['shell_bug', 'horn', 'crown', 'halo'] },
+  { g: 3, r: 11, n: 'Eternal Dune Jackal', t: 'quad', c: 0x1d1d25, a: 0x5dffb0, f: ['ears_long', 'headdress', 'tall', 'halo'] },
+  { g: 3, r: 11, n: 'Eternal Oasis Serpent', t: 'fish', c: 0x7ff6ff, a: 0x5dffb0, f: ['fins', 'crown', 'halo'] },
+  { g: 3, r: 12, n: 'Omega Pharaoh Golem', t: 'golem', c: 0xe0c080, a: 0xff4df0, f: ['crown', 'cracks', 'halo', 'stars'] },
+  { g: 3, r: 12, n: 'Omega Mirage Roc', t: 'bird', c: 0xd9a35d, a: 0xff4df0, f: ['wings', 'beak', 'crest', 'big', 'stars'] },
+  { g: 3, r: 12, n: 'Omega Sunfire Cobra', t: 'quad', c: 0xffb000, a: 0xff4df0, f: ['low', 'tail_long', 'headdress', 'stars'] },
+  { g: 3, r: 13, n: 'Infinity Pyramid Dragon', t: 'quad', c: 0xfff6c8, a: 0xffd23f, f: ['wings', 'headdress', 'horns', 'halo', 'crown', 'stars'] },
+  { g: 3, r: 13, n: 'Infinity Ra Phoenix', t: 'bird', c: 0xfff6c8, a: 0xff4df0, f: ['wings', 'halo', 'beak', 'tail_long', 'aurora'] },
+  { g: 3, r: 13, n: 'Infinity Desert Titan', t: 'golem', c: 0xfff0c0, a: 0x5dffb0, f: ['crown', 'halo', 'crystals', 'stars'] },
+  { g: 4, r: 11, n: 'Eternal Pearl Leviathan', t: 'fish', c: 0xe8f8ff, a: 0x5dffb0, f: ['fins', 'horn', 'big', 'halo'] },
+  { g: 4, r: 11, n: 'Eternal Coral Dragon', t: 'quad', c: 0xff7f6e, a: 0x5dffb0, f: ['wings', 'fins', 'horns', 'halo'] },
+  { g: 4, r: 11, n: 'Eternal Tide Turtle', t: 'quad', c: 0x2f6bff, a: 0x5dffb0, f: ['shell_turtle', 'crown', 'low', 'halo'] },
+  { g: 4, r: 11, n: 'Eternal Glow Jelly', t: 'blob', c: 0x7ff6ff, a: 0x5dffb0, f: ['tentacles', 'halo', 'aurora'] },
+  { g: 4, r: 12, n: 'Omega Kraken King', t: 'blob', c: 0x0f2a7a, a: 0xff4df0, f: ['tentacles', 'crown', 'stars', 'big'] },
+  { g: 4, r: 12, n: 'Omega Storm Whale', t: 'fish', c: 0x5a6b8a, a: 0xff4df0, f: ['fins', 'big', 'stars', 'aurora'] },
+  { g: 4, r: 12, n: 'Omega Abyss Shark', t: 'fish', c: 0x140c2a, a: 0xff4df0, f: ['fins', 'spikes', 'crown', 'stars'] },
+  { g: 4, r: 13, n: 'Infinity Ocean Dragon', t: 'quad', c: 0xf0ffff, a: 0x2f6bff, f: ['wings', 'fins', 'horns', 'halo', 'crown', 'stars'] },
+  { g: 4, r: 13, n: 'Infinity Tidal Seraph', t: 'bird', c: 0xe0fff8, a: 0x7ff6ff, f: ['wings', 'halo', 'crest', 'tail_long', 'aurora'] },
+  { g: 4, r: 13, n: 'Infinity Pearl Mermaid Cat', t: 'quad', c: 0xffffff, a: 0xff8fd8, f: ['ears_cat', 'fins', 'tail', 'halo', 'stars'] },
+  { g: 5, r: 11, n: 'Eternal Lava Lion', t: 'quad', c: 0xff3d00, a: 0x5dffb0, f: ['mane', 'crown_fire', 'tail', 'halo'] },
+  { g: 5, r: 11, n: 'Eternal Ember Golem', t: 'golem', c: 0x2e2626, a: 0x5dffb0, f: ['cracks', 'crown_fire', 'halo'] },
+  { g: 5, r: 11, n: 'Eternal Magma Drake', t: 'quad', c: 0x5a3a2a, a: 0x5dffb0, f: ['wings_bat', 'horns', 'tail', 'halo'] },
+  { g: 5, r: 11, n: 'Eternal Fire Phoenix', t: 'bird', c: 0xff5a1f, a: 0x5dffb0, f: ['wings', 'crest', 'tail_long', 'halo'] },
+  { g: 5, r: 12, n: 'Omega Volcano Titan', t: 'golem', c: 0x1d1717, a: 0xff4df0, f: ['cracks', 'crown_fire', 'stars', 'big'] },
+  { g: 5, r: 12, n: 'Omega Inferno Wolf', t: 'quad', c: 0x140c0c, a: 0xff4df0, f: ['ears_cat', 'tail_fluffy', 'crown_fire', 'stars'] },
+  { g: 5, r: 12, n: 'Omega Meteor Dragon', t: 'quad', c: 0xff7a1a, a: 0xff4df0, f: ['wings_bat', 'horns', 'spikes', 'tail', 'stars'] },
+  { g: 5, r: 13, n: 'Infinity Hellfire Dragon', t: 'quad', c: 0xfff0e0, a: 0xff3d00, f: ['wings_bat', 'horns', 'halo', 'crown_fire', 'spikes', 'stars'] },
+  { g: 5, r: 13, n: 'Infinity Sun Core Phoenix', t: 'bird', c: 0xfff0c0, a: 0xff4df0, f: ['wings', 'halo', 'crest', 'tail_long', 'aurora'] },
+  { g: 5, r: 13, n: 'Infinity Molten King', t: 'golem', c: 0xfff6c8, a: 0xff3d00, f: ['crown', 'halo', 'cracks', 'stars'] },
+  { g: 6, r: 11, n: 'Eternal Gem Dragon', t: 'quad', c: 0x9966cc, a: 0x5dffb0, f: ['wings', 'horns', 'crystals', 'halo'] },
+  { g: 6, r: 11, n: 'Eternal Opal Fox', t: 'quad', c: 0xffffff, a: 0x5dffb0, f: ['ears_cat', 'tail_fluffy', 'crystals', 'halo'] },
+  { g: 6, r: 11, n: 'Eternal Quartz Golem', t: 'golem', c: 0xe8f8ff, a: 0x5dffb0, f: ['crystals', 'crown', 'halo'] },
+  { g: 6, r: 11, n: 'Eternal Shard Owl', t: 'bird', c: 0x2b1b5a, a: 0x5dffb0, f: ['ears_cat', 'wings', 'beak', 'halo'] },
+  { g: 6, r: 12, n: 'Omega Prism Titan', t: 'golem', c: 0x140c2a, a: 0xff4df0, f: ['crystals', 'crown', 'stars', 'big'] },
+  { g: 6, r: 12, n: 'Omega Ruby Wyvern', t: 'quad', c: 0xff3d6e, a: 0xff4df0, f: ['wings', 'horns', 'crystals', 'tail'] },
+  { g: 6, r: 12, n: 'Omega Diamond Stag', t: 'quad', c: 0xe8f8ff, a: 0xff4df0, f: ['antlers', 'crystals', 'tall', 'stars'] },
+  { g: 6, r: 13, n: 'Infinity Crystal Dragon', t: 'quad', c: 0xffffff, a: 0x7ff6ff, f: ['wings', 'horns', 'crystals', 'halo', 'crown', 'stars'] },
+  { g: 6, r: 13, n: 'Infinity Prism Seraph', t: 'bird', c: 0xe8f8ff, a: 0xd77bff, f: ['wings', 'halo', 'crystals', 'tail_long', 'aurora'] },
+  { g: 6, r: 13, n: 'Infinity Gem Unicorn', t: 'quad', c: 0xffffff, a: 0xd77bff, f: ['horn', 'mane', 'wings', 'halo', 'crystals', 'tall'] },
+  { g: 7, r: 11, n: 'Eternal Star Cat', t: 'quad', c: 0x0a0614, a: 0x5dffb0, f: ['ears_cat', 'tail', 'stars', 'halo'] },
+  { g: 7, r: 11, n: 'Eternal Comet Dragon', t: 'quad', c: 0x9fe8ff, a: 0x5dffb0, f: ['wings', 'horns', 'stars', 'tail'] },
+  { g: 7, r: 11, n: 'Eternal Galaxy Jelly', t: 'blob', c: 0x140c2a, a: 0x5dffb0, f: ['tentacles', 'stars', 'aurora'] },
+  { g: 7, r: 11, n: 'Eternal Astro Golem', t: 'golem', c: 0x3a1f7a, a: 0x5dffb0, f: ['crown', 'stars', 'halo'] },
+  { g: 7, r: 12, n: 'Omega Black Hole Dragon', t: 'quad', c: 0x000000, a: 0xff4df0, f: ['wings', 'horns', 'stars', 'crown', 'tail'] },
+  { g: 7, r: 12, n: 'Omega Nebula Whale', t: 'fish', c: 0x140c2a, a: 0xff4df0, f: ['fins', 'big', 'stars', 'aurora'] },
+  { g: 7, r: 12, n: 'Omega Supernova Lion', t: 'quad', c: 0xffffff, a: 0xff4df0, f: ['mane', 'crown', 'stars', 'tail', 'halo'] },
+  { g: 7, r: 13, n: 'Infinity Universe Dragon', t: 'quad', c: 0xfffff0, a: 0xff7af6, f: ['wings', 'horns', 'halo', 'mane', 'crown', 'stars'] },
+  { g: 7, r: 13, n: 'Infinity Galaxy Seraph', t: 'bird', c: 0xffffff, a: 0x7ff6ff, f: ['wings', 'halo', 'stars', 'crest', 'aurora'] },
+  { g: 7, r: 13, n: 'Infinity Big Bang Titan', t: 'golem', c: 0xfffff0, a: 0xff4df0, f: ['crown', 'halo', 'stars', 'aurora', 'cracks'] },
 ];
 PETS.forEach((p, i) => {
   const g = GARDENS[p.g], R = RARITIES[p.r];
   p.id = i;
   p.odds = RARITY_ODDS[p.r];
   p.luck = +(R.luck * (1 + p.g * 0.35)).toFixed(2);          // +x luck (0.05 = +5%)
-  p.income = Math.max(1, Math.round(R.money * g.mult));      // $ per second when equipped
+  p.income = R.fixed ? R.money * (1 + p.g) : Math.max(1, Math.round(R.money * g.mult));   // $ per second when equipped
   p.sell = Math.round(p.income * 20);
 });
 GARDENS.forEach((g, i) => { g.pets = PETS.filter(p => p.g === i).sort((a, b) => a.r - b.r).map(p => p.id); });

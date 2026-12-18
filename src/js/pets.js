@@ -411,13 +411,13 @@ const PetFactory = {
     shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; g.add(shadow);
     g.userData = { id, v, rig, main, mat, eyes, legs, wings, ears, arms, tail, shadow, floaty: spec.floaty, personality: spec.personality,
       mesh: main.children[0], lastT: null, blinkT: 1 + Math.random() * 3, act: null, actT: 0, nextAct: 2 + Math.random() * 4, ph: Math.random() * 6 };
-    const sz = (p.r >= 7 ? 1.3 : p.r >= 4 ? 1.15 : 1) * (p.t === 'golem' ? 0.9 : 1) * scale;
+    const sz = (p.r >= 11 ? 1.42 : p.r >= 7 ? 1.3 : p.r >= 4 ? 1.15 : 1) * (p.t === 'golem' ? 0.9 : 1) * scale;
     g.scale.setScalar(sz);
     if (p.r >= 4 || v) {
       // sparkle stars orbit legendary+ (and gold/diamond) pets; mythic+ also get a soft glow
       const col = v === 1 ? 0xffd34d : v === 2 ? 0x9ff0ff : RARITIES[p.r].color === 'rainbow' ? 0xffffff : new THREE.Color(RARITIES[p.r].color).getHex();
       const spk = new THREE.Group();
-      const n = p.r >= 7 ? 9 : p.r >= 5 ? 6 : 4;
+      const n = p.r >= 11 ? 12 : p.r >= 7 ? 9 : p.r >= 5 ? 6 : 4;
       for (let k = 0; k < n; k++) {
         const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.star, color: col, transparent: true, depthWrite: false, toneMapped: false }));
         s.scale.setScalar(0.22 + (k % 2) * 0.08); const a = k / n * Math.PI * 2;
@@ -425,7 +425,7 @@ const PetFactory = {
       }
       if (p.r >= 5 || v === 2) {
         const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, color: col, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-        glow.scale.setScalar(p.r >= 7 ? 3 : 2.2); glow.position.y = 0.6; spk.add(glow); g.userData.glow = glow;
+        glow.scale.setScalar(p.r >= 11 ? 3.6 : p.r >= 7 ? 3 : 2.2); glow.position.y = 0.6; spk.add(glow); g.userData.glow = glow;
       }
       g.add(spk); g.userData.sparkles = spk;
     }
@@ -539,6 +539,9 @@ const PetFactory = {
     if (u.sparkles) { u.sparkles.rotation.y = t * 1.5; u.sparkles.children.forEach((s, i) => { if (s !== u.glow) s.material.rotation = t * 2 + i; }); }
     if (u.glow) u.glow.material.opacity = 0.28 + Math.sin(t * 3) * 0.1;
     if (u.v) { if (u.v === 2) u.mat.emissive.setHSL(0.53 + Math.sin(t * 2) * 0.04, 0.8, 0.1 + Math.sin(t * 4) * 0.04); }
+    else if (p.r === 13) { const h = (t * 0.35 + u.id * 0.07) % 1; u.mat.emissive.setHSL(h, 1, 0.2 + Math.sin(t * 4) * 0.05); if (u.glow) u.glow.material.color.setHSL((h + 0.5) % 1, 1, 0.7); }
+    else if (p.r === 12) { const k = 0.5 + Math.sin(t * 3) * 0.5; u.mat.emissive.setRGB(0.22 + k * 0.12, 0.02, 0.2 + k * 0.12); if (u.glow) u.glow.material.color.setHSL(0.86 + Math.sin(t * 1.3) * 0.04, 1, 0.6); }
+    else if (p.r === 11) { const k = 0.5 + Math.sin(t * 2.5) * 0.5; u.mat.emissive.setRGB(0.02, 0.14 + k * 0.1, 0.08 + k * 0.05); if (u.glow) u.glow.material.color.setHSL(0.42, 1, 0.55 + k * 0.1); }
     else if (p.r === 10) { const k = 0.5 + Math.sin(t * 2.2) * 0.5; u.mat.emissive.setRGB(0.12 + k * 0.1, 0.08 + k * 0.07, 0.0); if (u.glow) u.glow.material.color.setHSL(0.11, 1, 0.5 + k * 0.12); }
     else if (p.r === 9) { u.mat.emissive.setHSL(0.5 + Math.sin(t * 1.5) * 0.08, 1, 0.16 + Math.sin(t * 3) * 0.06); if (u.glow) u.glow.material.color.setHSL(0.5 + Math.sin(t) * 0.1, 1, 0.75); }
     else if (p.r === 8) { u.mat.emissive.setHSL(0.72 + Math.sin(t * 0.8) * 0.12, 1, 0.14); if (u.glow) u.glow.material.color.setHSL(0.72 + Math.sin(t * 0.8) * 0.12, 1, 0.6); }

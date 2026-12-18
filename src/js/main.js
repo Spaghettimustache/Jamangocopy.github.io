@@ -164,10 +164,14 @@ const Game = {
 
   /* ---------- economy ---------- */
   income() { return S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? petIncome(p) : 0); }, 0) * (S.perks.treats ? 1.25 : 1); },
-  luckMultiplier() {
+  // pets + egg level (softened together with depth, see softLuck)
+  baseLuck() {
     const bonus = S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? petLuck(p) : 0); }, 0);
-    return (1 + bonus) * eggLuck(this.eggLevel()) * Admin.luck() * (S.luckGift ? S.luckGift.m : 1);
+    return (1 + bonus) * eggLuck(this.eggLevel());
   },
+  // owner panel luck and luck gifts: always full strength
+  boostLuck() { return Admin.luck() * (S.luckGift ? S.luckGift.m : 1); },
+  luckMultiplier() { return softLuck(this.baseLuck()) * this.boostLuck(); },
   strength() { return strengthForLevel(S.level); },
   eggLevel() { return eggLevel(S.level); },
   padTier(gi) { return S.pads[gi] || 0; },

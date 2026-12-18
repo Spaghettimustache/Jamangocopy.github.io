@@ -438,6 +438,20 @@ body.cine #emotePanel { display: none; }
 @keyframes hsIn { from { opacity: 0; transform: translateY(-60px) scale(.6); } }
 @keyframes hsBob { 50% { transform: translateY(-4px) rotate(-4deg); } }
 
+/* depth levels (every 100,000 m) */
+.giftFlash.levelFlash { top: 32%; text-align: center; line-height: 1; color: #fff; text-shadow: 0 0 14px var(--lc), 0 0 34px var(--lc), 0 5px 0 rgba(0,0,0,.45); animation: lvl 1.1s forwards; }
+.giftFlash.levelFlash small { display: block; font-size: .42em; margin-top: 8px; letter-spacing: 1px; }
+/* Eternal / Omega / Infinity */
+.pcard.r11 { background: linear-gradient(160deg, rgba(93,255,176,.5), rgba(255,255,255,.2)); box-shadow: 0 0 18px rgba(93,255,176,.95), 0 0 4px #fff inset; animation: celest 1.6s ease-in-out infinite; }
+.pcard.r12 { background: linear-gradient(160deg, rgba(255,77,240,.55), rgba(40,0,60,.35)); box-shadow: 0 0 20px rgba(255,77,240,1), 0 0 5px #fff inset; animation: celest 1.3s ease-in-out infinite; }
+.pcard.r13 { background: linear-gradient(120deg, #ff7af6, #7ff6ff, #fff17a, #5dffb0, #ff7af6); background-size: 300% 300%; box-shadow: 0 0 24px #fff, 0 0 40px rgba(255,122,246,.8); animation: infBg 3s linear infinite; }
+@keyframes infBg { to { background-position: 300% 0; } }
+.pdRar.r11 { color: #5dffb0; text-shadow: 0 0 8px #5dffb0; } .pdRar.r12 { color: #ff4df0; text-shadow: 0 0 10px #ff4df0; }
+.pdRar.r13 { background: linear-gradient(90deg, #ff7af6, #7ff6ff, #fff17a, #5dffb0, #ff7af6); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; animation: rainbow 1.4s linear infinite; }
+.revRarity.r11 { color: #5dffb0 !important; filter: drop-shadow(0 0 14px #5dffb0) drop-shadow(0 0 28px #fff); }
+.revRarity.r12 { background: linear-gradient(90deg, #ff4df0, #ffffff, #b15cff, #ff4df0); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; animation: rainbow 1s linear infinite; filter: drop-shadow(0 0 16px #ff4df0) drop-shadow(0 0 30px #fff); }
+.revRarity.r13 { background: linear-gradient(90deg, #ff7af6, #7ff6ff, #fff17a, #5dffb0, #ffffff, #ff7af6); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent !important; animation: rainbow 0.8s linear infinite; filter: drop-shadow(0 0 18px #fff) drop-shadow(0 0 36px #ff7af6); }
+
 </style>
 </head>
 <body>
@@ -585,12 +599,16 @@ const RARITIES = [
   { id: 'cosmic',    name: 'Cosmic',    color: '#8a5cff', luck: 5,    money: 15000 },
   { id: 'celestial', name: 'Celestial', color: '#7ff6ff', luck: 8,    money: 60000 },
   { id: 'divine',    name: 'Divine',    color: '#ffe9a8', luck: 13,   money: 250000 },
+  // these three pay a fixed amount, more in later gardens: Eternal $T/s, Omega $Qa/s, Infinity $Qi/s
+  { id: 'eternal',   name: 'Eternal',   color: '#5dffb0', luck: 20,   money: 1e12, fixed: true },
+  { id: 'omega',     name: 'Omega',     color: '#ff4df0', luck: 32,   money: 1e15, fixed: true },
+  { id: 'infinity',  name: 'Infinity',  color: '#ffffff', luck: 50,   money: 1e18, fixed: true },
 ];
 // Base "1 in N" chance per rarity (before luck). Common is the fallback.
 // Throws give a LOT of luck (hundreds of x), so the odds are big too.
 // player sizes from the owner / LK menus: [label, scale]
 const SIZES = [['🐜 Tiny', 0.35], ['🔽 Small', 0.6], ['↺ Normal', 1], ['🔼 Big', 1.8], ['🦖 Giant', 3]];
-const RARITY_ODDS = [1, 80, 900, 12000, 150000, 2.5e6, 2.5e8, 5e9, 1e11, 2.5e12, 1e14];
+const RARITY_ODDS = [1, 80, 900, 12000, 150000, 2.5e6, 2.5e8, 5e9, 1e11, 2.5e12, 1e14, 2e15, 5e16, 1e18];
 
 /* Pet variants: any hatch can come out Gold or Diamond (luck helps a little). */
 const VARIANTS = [
@@ -607,6 +625,26 @@ function rollVariant(luck) {
 }
 // stats of an owned pet {p: id, v: variant}
 const petIncome = inst => PETS[inst.p].income * VARIANTS[inst.v || 0].mult;
+// luck past 1,000x grows much slower (depth, pets and egg level), so the top pets stay rare.
+// Admin luck and luck gifts are multiplied on top, unsoftened.
+const LUCK_SOFT = 1000;
+function softLuck(x) { return x <= LUCK_SOFT ? x : LUCK_SOFT * Math.pow(x / LUCK_SOFT, 0.7); }
+// every 100,000 m underground is a new LEVEL with its own colour; each level adds +1x luck (level 2 = x3)
+const DEEP_STEP = 100000;
+const DEEP_LEVELS = [
+  ['Ruby Depths', '#c0263b'], ['Amber Core', '#e07b00'], ['Emerald Caves', '#1e9e5a'], ['Sapphire Abyss', '#1f4fd1'],
+  ['Amethyst Rift', '#7a3fd1'], ['Obsidian Void', '#2a2038'], ['Magma Sea', '#ff4a12'], ['Frozen Core', '#5cc8f0'],
+  ['Golden Vault', '#d9a300'], ['Crystal Heart', '#c06bff'], ['Toxic Depths', '#5fd12a'], ['Shadow Realm', '#3a1466'],
+  ['Starlight Core', '#e8d24a'], ['Nebula Deep', '#e03ad0'], ['Inner Sun', '#ffb000'],
+];
+function deepLevel(d) { return Math.floor(Math.max(0, d) / DEEP_STEP); }
+function deepInfo(n) {
+  if (n <= 0) return null;
+  if (n <= DEEP_LEVELS.length) return { n, name: DEEP_LEVELS[n - 1][0], color: DEEP_LEVELS[n - 1][1] };
+  return { n, name: 'Endless Depths', color: `hsl(${(n * 47) % 360}, 75%, 45%)` };
+}
+const fmtM = d => (d >= 1000 ? Math.floor(d).toLocaleString('en-US') : d.toFixed(2)) + ' m';
+const deepLuck = d => 1 + deepLevel(d);
 const petLuck = inst => PETS[inst.p].luck * VARIANTS[inst.v || 0].mult;
 const petSell = inst => PETS[inst.p].sell * VARIANTS[inst.v || 0].mult;
 // pet luck bonus as text: small ones in %, big ones as "+6.2Kx"
@@ -869,13 +907,94 @@ const PETS = [
   { g: 5, r: 10, n: 'Divine Ember Titan', t: 'golem', c: 0xfff6e6, a: 0xff5a1f, f: ['crown_fire', 'halo', 'cracks', 'stars'] },
   { g: 6, r: 10, n: 'Divine Prism Unicorn', t: 'quad', c: 0xffffff, a: 0xd77bff, f: ['horn', 'mane', 'wings', 'halo', 'tall', 'crystals'] },
   { g: 7, r: 10, n: 'Divine Infinity Golem', t: 'golem', c: 0xfffff0, a: 0xb15cff, f: ['crown', 'halo', 'stars', 'aurora'] },
+  /* ---- 80 more: Eternal ($T/s), Omega ($Qa/s) and Infinity ($Qi/s) ---- */
+  { g: 0, r: 11, n: 'Eternal Bloom Lion', t: 'quad', c: 0xfff6c8, a: 0x5dffb0, f: ['mane', 'crown', 'halo', 'tail'] },
+  { g: 0, r: 11, n: 'Eternal Clover Fox', t: 'quad', c: 0xeafff2, a: 0x5dffb0, f: ['ears_cat', 'tail_fluffy', 'halo', 'stars'] },
+  { g: 0, r: 11, n: 'Eternal Honey Titan', t: 'golem', c: 0xffe28a, a: 0x5dffb0, f: ['crown', 'halo', 'crystals'] },
+  { g: 0, r: 11, n: 'Eternal Petal Pegasus', t: 'quad', c: 0xffffff, a: 0xff8fd8, f: ['wings', 'mane', 'tail', 'tall', 'halo'] },
+  { g: 0, r: 12, n: 'Omega Sunflare Griffin', t: 'quad', c: 0xffd23f, a: 0xff4df0, f: ['wings', 'beak', 'crest', 'crown', 'stars'] },
+  { g: 0, r: 12, n: 'Omega Garden Wyrm', t: 'quad', c: 0x3fae6a, a: 0xff4df0, f: ['wings', 'horns', 'spikes', 'tail', 'aurora'] },
+  { g: 0, r: 12, n: 'Omega Queen Bee', t: 'bug', c: 0xffd23f, a: 0xff4df0, f: ['wings', 'crown', 'antennae', 'stripes', 'halo'] },
+  { g: 0, r: 13, n: 'Infinity Meadow Dragon', t: 'quad', c: 0xffffff, a: 0x5dffb0, f: ['wings', 'horns', 'halo', 'mane', 'crown', 'stars'] },
+  { g: 0, r: 13, n: 'Infinity Sun Phoenix', t: 'bird', c: 0xfff6c8, a: 0xff8a00, f: ['wings', 'crest', 'tail_long', 'halo', 'stars'] },
+  { g: 0, r: 13, n: 'Infinity Rainbow Unicorn', t: 'quad', c: 0xffffff, a: 0xff7af6, f: ['horn', 'mane', 'wings', 'halo', 'tall', 'aurora'] },
+  { g: 1, r: 11, n: 'Eternal Candy Dragon', t: 'quad', c: 0xffd6f6, a: 0x5dffb0, f: ['wings', 'horns', 'stripes', 'halo'] },
+  { g: 1, r: 11, n: 'Eternal Gummy Bear King', t: 'quad', c: 0xff7bb0, a: 0xffffff, f: ['ears_round', 'crown', 'big', 'halo'] },
+  { g: 1, r: 11, n: 'Eternal Frosting Fox', t: 'quad', c: 0xffffff, a: 0xff8fd8, f: ['ears_cat', 'tail_fluffy', 'halo', 'stars'] },
+  { g: 1, r: 11, n: 'Eternal Lollipop Slime', t: 'blob', c: 0xff4d6d, a: 0x5dffb0, f: ['halo', 'stars', 'aurora'] },
+  { g: 1, r: 12, n: 'Omega Sugar Titan', t: 'golem', c: 0xffb3e0, a: 0xff4df0, f: ['crown', 'cracks', 'stars', 'halo'] },
+  { g: 1, r: 12, n: 'Omega Peppermint Phoenix', t: 'bird', c: 0xffffff, a: 0xff3b5c, f: ['wings', 'crest', 'tail_long', 'stars'] },
+  { g: 1, r: 12, n: 'Omega Cotton Cloud Whale', t: 'fish', c: 0xffd6f6, a: 0x9fd6ff, f: ['fins', 'big', 'halo', 'aurora'] },
+  { g: 1, r: 13, n: 'Infinity Candy Kingdom Dragon', t: 'quad', c: 0xfff0fa, a: 0xff4df0, f: ['wings', 'horns', 'crown', 'halo', 'mane', 'stars'] },
+  { g: 1, r: 13, n: 'Infinity Sprinkle Seraph', t: 'bird', c: 0xffffff, a: 0xff7af6, f: ['wings', 'halo', 'crest', 'tail_long', 'aurora'] },
+  { g: 1, r: 13, n: 'Infinity Sweet Unicorn', t: 'quad', c: 0xffffff, a: 0xffb3e0, f: ['horn', 'mane', 'wings', 'halo', 'tall', 'stars'] },
+  { g: 2, r: 11, n: 'Eternal Mushroom Monarch', t: 'golem', c: 0xff3d3d, a: 0x5dffb0, f: ['cap', 'crown', 'halo'] },
+  { g: 2, r: 11, n: 'Eternal Spore Stag', t: 'quad', c: 0x6fffe9, a: 0x5dffb0, f: ['antlers', 'cap', 'tall', 'halo'] },
+  { g: 2, r: 11, n: 'Eternal Glow Moth', t: 'bug', c: 0x2b1b5a, a: 0x5dffb0, f: ['wings', 'antennae', 'halo', 'aurora'] },
+  { g: 2, r: 11, n: 'Eternal Truffle Boar', t: 'quad', c: 0x5a3a2a, a: 0x5dffb0, f: ['tusks', 'ears_round', 'big', 'halo'] },
+  { g: 2, r: 12, n: 'Omega Fungal Dragon', t: 'quad', c: 0x7a4bb0, a: 0xff4df0, f: ['wings_bat', 'horns', 'cap', 'spikes', 'tail'] },
+  { g: 2, r: 12, n: 'Omega Mycelium Titan', t: 'golem', c: 0x140c2a, a: 0xff4df0, f: ['cap', 'cracks', 'stars', 'crown'] },
+  { g: 2, r: 12, n: 'Omega Faerie Toad', t: 'hopper', c: 0x6fffe9, a: 0xff4df0, f: ['eyes_top', 'crown', 'halo', 'stars'] },
+  { g: 2, r: 13, n: 'Infinity Moonshroom Dragon', t: 'quad', c: 0xf0e6ff, a: 0x6fffe9, f: ['wings', 'horns', 'cap', 'halo', 'crown', 'stars'] },
+  { g: 2, r: 13, n: 'Infinity Spore Seraph', t: 'bird', c: 0xe9ecff, a: 0x6fffe9, f: ['wings', 'halo', 'crest', 'tail_long', 'aurora'] },
+  { g: 2, r: 13, n: 'Infinity Forest Spirit', t: 'quad', c: 0xffffff, a: 0x5dffb0, f: ['antlers', 'halo', 'tall', 'mane', 'stars'] },
+  { g: 3, r: 11, n: 'Eternal Sand Sphinx', t: 'quad', c: 0xe0c080, a: 0x5dffb0, f: ['headdress', 'wings', 'halo', 'tail'] },
+  { g: 3, r: 11, n: 'Eternal Scarab Emperor', t: 'bug', c: 0xffd23f, a: 0x5dffb0, f: ['shell_bug', 'horn', 'crown', 'halo'] },
+  { g: 3, r: 11, n: 'Eternal Dune Jackal', t: 'quad', c: 0x1d1d25, a: 0x5dffb0, f: ['ears_long', 'headdress', 'tall', 'halo'] },
+  { g: 3, r: 11, n: 'Eternal Oasis Serpent', t: 'fish', c: 0x7ff6ff, a: 0x5dffb0, f: ['fins', 'crown', 'halo'] },
+  { g: 3, r: 12, n: 'Omega Pharaoh Golem', t: 'golem', c: 0xe0c080, a: 0xff4df0, f: ['crown', 'cracks', 'halo', 'stars'] },
+  { g: 3, r: 12, n: 'Omega Mirage Roc', t: 'bird', c: 0xd9a35d, a: 0xff4df0, f: ['wings', 'beak', 'crest', 'big', 'stars'] },
+  { g: 3, r: 12, n: 'Omega Sunfire Cobra', t: 'quad', c: 0xffb000, a: 0xff4df0, f: ['low', 'tail_long', 'headdress', 'stars'] },
+  { g: 3, r: 13, n: 'Infinity Pyramid Dragon', t: 'quad', c: 0xfff6c8, a: 0xffd23f, f: ['wings', 'headdress', 'horns', 'halo', 'crown', 'stars'] },
+  { g: 3, r: 13, n: 'Infinity Ra Phoenix', t: 'bird', c: 0xfff6c8, a: 0xff4df0, f: ['wings', 'halo', 'beak', 'tail_long', 'aurora'] },
+  { g: 3, r: 13, n: 'Infinity Desert Titan', t: 'golem', c: 0xfff0c0, a: 0x5dffb0, f: ['crown', 'halo', 'crystals', 'stars'] },
+  { g: 4, r: 11, n: 'Eternal Pearl Leviathan', t: 'fish', c: 0xe8f8ff, a: 0x5dffb0, f: ['fins', 'horn', 'big', 'halo'] },
+  { g: 4, r: 11, n: 'Eternal Coral Dragon', t: 'quad', c: 0xff7f6e, a: 0x5dffb0, f: ['wings', 'fins', 'horns', 'halo'] },
+  { g: 4, r: 11, n: 'Eternal Tide Turtle', t: 'quad', c: 0x2f6bff, a: 0x5dffb0, f: ['shell_turtle', 'crown', 'low', 'halo'] },
+  { g: 4, r: 11, n: 'Eternal Glow Jelly', t: 'blob', c: 0x7ff6ff, a: 0x5dffb0, f: ['tentacles', 'halo', 'aurora'] },
+  { g: 4, r: 12, n: 'Omega Kraken King', t: 'blob', c: 0x0f2a7a, a: 0xff4df0, f: ['tentacles', 'crown', 'stars', 'big'] },
+  { g: 4, r: 12, n: 'Omega Storm Whale', t: 'fish', c: 0x5a6b8a, a: 0xff4df0, f: ['fins', 'big', 'stars', 'aurora'] },
+  { g: 4, r: 12, n: 'Omega Abyss Shark', t: 'fish', c: 0x140c2a, a: 0xff4df0, f: ['fins', 'spikes', 'crown', 'stars'] },
+  { g: 4, r: 13, n: 'Infinity Ocean Dragon', t: 'quad', c: 0xf0ffff, a: 0x2f6bff, f: ['wings', 'fins', 'horns', 'halo', 'crown', 'stars'] },
+  { g: 4, r: 13, n: 'Infinity Tidal Seraph', t: 'bird', c: 0xe0fff8, a: 0x7ff6ff, f: ['wings', 'halo', 'crest', 'tail_long', 'aurora'] },
+  { g: 4, r: 13, n: 'Infinity Pearl Mermaid Cat', t: 'quad', c: 0xffffff, a: 0xff8fd8, f: ['ears_cat', 'fins', 'tail', 'halo', 'stars'] },
+  { g: 5, r: 11, n: 'Eternal Lava Lion', t: 'quad', c: 0xff3d00, a: 0x5dffb0, f: ['mane', 'crown_fire', 'tail', 'halo'] },
+  { g: 5, r: 11, n: 'Eternal Ember Golem', t: 'golem', c: 0x2e2626, a: 0x5dffb0, f: ['cracks', 'crown_fire', 'halo'] },
+  { g: 5, r: 11, n: 'Eternal Magma Drake', t: 'quad', c: 0x5a3a2a, a: 0x5dffb0, f: ['wings_bat', 'horns', 'tail', 'halo'] },
+  { g: 5, r: 11, n: 'Eternal Fire Phoenix', t: 'bird', c: 0xff5a1f, a: 0x5dffb0, f: ['wings', 'crest', 'tail_long', 'halo'] },
+  { g: 5, r: 12, n: 'Omega Volcano Titan', t: 'golem', c: 0x1d1717, a: 0xff4df0, f: ['cracks', 'crown_fire', 'stars', 'big'] },
+  { g: 5, r: 12, n: 'Omega Inferno Wolf', t: 'quad', c: 0x140c0c, a: 0xff4df0, f: ['ears_cat', 'tail_fluffy', 'crown_fire', 'stars'] },
+  { g: 5, r: 12, n: 'Omega Meteor Dragon', t: 'quad', c: 0xff7a1a, a: 0xff4df0, f: ['wings_bat', 'horns', 'spikes', 'tail', 'stars'] },
+  { g: 5, r: 13, n: 'Infinity Hellfire Dragon', t: 'quad', c: 0xfff0e0, a: 0xff3d00, f: ['wings_bat', 'horns', 'halo', 'crown_fire', 'spikes', 'stars'] },
+  { g: 5, r: 13, n: 'Infinity Sun Core Phoenix', t: 'bird', c: 0xfff0c0, a: 0xff4df0, f: ['wings', 'halo', 'crest', 'tail_long', 'aurora'] },
+  { g: 5, r: 13, n: 'Infinity Molten King', t: 'golem', c: 0xfff6c8, a: 0xff3d00, f: ['crown', 'halo', 'cracks', 'stars'] },
+  { g: 6, r: 11, n: 'Eternal Gem Dragon', t: 'quad', c: 0x9966cc, a: 0x5dffb0, f: ['wings', 'horns', 'crystals', 'halo'] },
+  { g: 6, r: 11, n: 'Eternal Opal Fox', t: 'quad', c: 0xffffff, a: 0x5dffb0, f: ['ears_cat', 'tail_fluffy', 'crystals', 'halo'] },
+  { g: 6, r: 11, n: 'Eternal Quartz Golem', t: 'golem', c: 0xe8f8ff, a: 0x5dffb0, f: ['crystals', 'crown', 'halo'] },
+  { g: 6, r: 11, n: 'Eternal Shard Owl', t: 'bird', c: 0x2b1b5a, a: 0x5dffb0, f: ['ears_cat', 'wings', 'beak', 'halo'] },
+  { g: 6, r: 12, n: 'Omega Prism Titan', t: 'golem', c: 0x140c2a, a: 0xff4df0, f: ['crystals', 'crown', 'stars', 'big'] },
+  { g: 6, r: 12, n: 'Omega Ruby Wyvern', t: 'quad', c: 0xff3d6e, a: 0xff4df0, f: ['wings', 'horns', 'crystals', 'tail'] },
+  { g: 6, r: 12, n: 'Omega Diamond Stag', t: 'quad', c: 0xe8f8ff, a: 0xff4df0, f: ['antlers', 'crystals', 'tall', 'stars'] },
+  { g: 6, r: 13, n: 'Infinity Crystal Dragon', t: 'quad', c: 0xffffff, a: 0x7ff6ff, f: ['wings', 'horns', 'crystals', 'halo', 'crown', 'stars'] },
+  { g: 6, r: 13, n: 'Infinity Prism Seraph', t: 'bird', c: 0xe8f8ff, a: 0xd77bff, f: ['wings', 'halo', 'crystals', 'tail_long', 'aurora'] },
+  { g: 6, r: 13, n: 'Infinity Gem Unicorn', t: 'quad', c: 0xffffff, a: 0xd77bff, f: ['horn', 'mane', 'wings', 'halo', 'crystals', 'tall'] },
+  { g: 7, r: 11, n: 'Eternal Star Cat', t: 'quad', c: 0x0a0614, a: 0x5dffb0, f: ['ears_cat', 'tail', 'stars', 'halo'] },
+  { g: 7, r: 11, n: 'Eternal Comet Dragon', t: 'quad', c: 0x9fe8ff, a: 0x5dffb0, f: ['wings', 'horns', 'stars', 'tail'] },
+  { g: 7, r: 11, n: 'Eternal Galaxy Jelly', t: 'blob', c: 0x140c2a, a: 0x5dffb0, f: ['tentacles', 'stars', 'aurora'] },
+  { g: 7, r: 11, n: 'Eternal Astro Golem', t: 'golem', c: 0x3a1f7a, a: 0x5dffb0, f: ['crown', 'stars', 'halo'] },
+  { g: 7, r: 12, n: 'Omega Black Hole Dragon', t: 'quad', c: 0x000000, a: 0xff4df0, f: ['wings', 'horns', 'stars', 'crown', 'tail'] },
+  { g: 7, r: 12, n: 'Omega Nebula Whale', t: 'fish', c: 0x140c2a, a: 0xff4df0, f: ['fins', 'big', 'stars', 'aurora'] },
+  { g: 7, r: 12, n: 'Omega Supernova Lion', t: 'quad', c: 0xffffff, a: 0xff4df0, f: ['mane', 'crown', 'stars', 'tail', 'halo'] },
+  { g: 7, r: 13, n: 'Infinity Universe Dragon', t: 'quad', c: 0xfffff0, a: 0xff7af6, f: ['wings', 'horns', 'halo', 'mane', 'crown', 'stars'] },
+  { g: 7, r: 13, n: 'Infinity Galaxy Seraph', t: 'bird', c: 0xffffff, a: 0x7ff6ff, f: ['wings', 'halo', 'stars', 'crest', 'aurora'] },
+  { g: 7, r: 13, n: 'Infinity Big Bang Titan', t: 'golem', c: 0xfffff0, a: 0xff4df0, f: ['crown', 'halo', 'stars', 'aurora', 'cracks'] },
 ];
 PETS.forEach((p, i) => {
   const g = GARDENS[p.g], R = RARITIES[p.r];
   p.id = i;
   p.odds = RARITY_ODDS[p.r];
   p.luck = +(R.luck * (1 + p.g * 0.35)).toFixed(2);          // +x luck (0.05 = +5%)
-  p.income = Math.max(1, Math.round(R.money * g.mult));      // $ per second when equipped
+  p.income = R.fixed ? R.money * (1 + p.g) : Math.max(1, Math.round(R.money * g.mult));   // $ per second when equipped
   p.sell = Math.round(p.income * 20);
 });
 GARDENS.forEach((g, i) => { g.pets = PETS.filter(p => p.g === i).sort((a, b) => a.r - b.r).map(p => p.id); });
@@ -1081,7 +1200,7 @@ const Sound = {
       case 'crack': this.noise(0.12, 0.3, 2500); this.tone(1200, 0.05, 'square', 0.08, -600); break;
       case 'hatch': {
         const r = arg || 0;
-        const base = [523, 587, 659, 698, 784, 880, 988, 1047, 1175, 1319, 1397][Math.min(10, r)];
+        const base = [523, 587, 659, 698, 784, 880, 988, 1047, 1175, 1319, 1397, 1568, 1760, 2093][Math.min(13, r)];
         const seq = r >= 7 ? [0, 4, 7, 12, 16, 19, 24, 28, 31, 36] : r >= 4 ? [0, 4, 7, 12, 16, 19, 24] : r >= 2 ? [0, 4, 7, 12] : [0, 7, 12];
         seq.forEach((st, i) => this.tone(base * Math.pow(2, st / 12), 0.3, r >= 5 ? 'sawtooth' : 'square', 0.13, 0, i * 0.07));
         this.noise(0.6, 0.15, 4000);
@@ -3933,13 +4052,13 @@ const PetFactory = {
     shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.02; g.add(shadow);
     g.userData = { id, v, rig, main, mat, eyes, legs, wings, ears, arms, tail, shadow, floaty: spec.floaty, personality: spec.personality,
       mesh: main.children[0], lastT: null, blinkT: 1 + Math.random() * 3, act: null, actT: 0, nextAct: 2 + Math.random() * 4, ph: Math.random() * 6 };
-    const sz = (p.r >= 7 ? 1.3 : p.r >= 4 ? 1.15 : 1) * (p.t === 'golem' ? 0.9 : 1) * scale;
+    const sz = (p.r >= 11 ? 1.42 : p.r >= 7 ? 1.3 : p.r >= 4 ? 1.15 : 1) * (p.t === 'golem' ? 0.9 : 1) * scale;
     g.scale.setScalar(sz);
     if (p.r >= 4 || v) {
       // sparkle stars orbit legendary+ (and gold/diamond) pets; mythic+ also get a soft glow
       const col = v === 1 ? 0xffd34d : v === 2 ? 0x9ff0ff : RARITIES[p.r].color === 'rainbow' ? 0xffffff : new THREE.Color(RARITIES[p.r].color).getHex();
       const spk = new THREE.Group();
-      const n = p.r >= 7 ? 9 : p.r >= 5 ? 6 : 4;
+      const n = p.r >= 11 ? 12 : p.r >= 7 ? 9 : p.r >= 5 ? 6 : 4;
       for (let k = 0; k < n; k++) {
         const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.star, color: col, transparent: true, depthWrite: false, toneMapped: false }));
         s.scale.setScalar(0.22 + (k % 2) * 0.08); const a = k / n * Math.PI * 2;
@@ -3947,7 +4066,7 @@ const PetFactory = {
       }
       if (p.r >= 5 || v === 2) {
         const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: TEX.soft, color: col, transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
-        glow.scale.setScalar(p.r >= 7 ? 3 : 2.2); glow.position.y = 0.6; spk.add(glow); g.userData.glow = glow;
+        glow.scale.setScalar(p.r >= 11 ? 3.6 : p.r >= 7 ? 3 : 2.2); glow.position.y = 0.6; spk.add(glow); g.userData.glow = glow;
       }
       g.add(spk); g.userData.sparkles = spk;
     }
@@ -4061,6 +4180,9 @@ const PetFactory = {
     if (u.sparkles) { u.sparkles.rotation.y = t * 1.5; u.sparkles.children.forEach((s, i) => { if (s !== u.glow) s.material.rotation = t * 2 + i; }); }
     if (u.glow) u.glow.material.opacity = 0.28 + Math.sin(t * 3) * 0.1;
     if (u.v) { if (u.v === 2) u.mat.emissive.setHSL(0.53 + Math.sin(t * 2) * 0.04, 0.8, 0.1 + Math.sin(t * 4) * 0.04); }
+    else if (p.r === 13) { const h = (t * 0.35 + u.id * 0.07) % 1; u.mat.emissive.setHSL(h, 1, 0.2 + Math.sin(t * 4) * 0.05); if (u.glow) u.glow.material.color.setHSL((h + 0.5) % 1, 1, 0.7); }
+    else if (p.r === 12) { const k = 0.5 + Math.sin(t * 3) * 0.5; u.mat.emissive.setRGB(0.22 + k * 0.12, 0.02, 0.2 + k * 0.12); if (u.glow) u.glow.material.color.setHSL(0.86 + Math.sin(t * 1.3) * 0.04, 1, 0.6); }
+    else if (p.r === 11) { const k = 0.5 + Math.sin(t * 2.5) * 0.5; u.mat.emissive.setRGB(0.02, 0.14 + k * 0.1, 0.08 + k * 0.05); if (u.glow) u.glow.material.color.setHSL(0.42, 1, 0.55 + k * 0.1); }
     else if (p.r === 10) { const k = 0.5 + Math.sin(t * 2.2) * 0.5; u.mat.emissive.setRGB(0.12 + k * 0.1, 0.08 + k * 0.07, 0.0); if (u.glow) u.glow.material.color.setHSL(0.11, 1, 0.5 + k * 0.12); }
     else if (p.r === 9) { u.mat.emissive.setHSL(0.5 + Math.sin(t * 1.5) * 0.08, 1, 0.16 + Math.sin(t * 3) * 0.06); if (u.glow) u.glow.material.color.setHSL(0.5 + Math.sin(t) * 0.1, 1, 0.75); }
     else if (p.r === 8) { u.mat.emissive.setHSL(0.72 + Math.sin(t * 0.8) * 0.12, 1, 0.14); if (u.glow) u.glow.material.color.setHSL(0.72 + Math.sin(t * 0.8) * 0.12, 1, 0.6); }
@@ -4223,7 +4345,11 @@ function makeEgg(gIndex, golden, lvl = 1) {
    ========================================================================= */
 const Dig = {
   build(gi, depthTarget, golden) {
-    const G = GARDENS[gi], M = 1.6, R = 2.8, maxD = depthTarget + 5;
+    // very deep throws (100,000+ m) are squeezed into a short shaft: the first 30 m look normal, then the
+    // bedrock section stands for everything below and changes colour with every 100,000 m level
+    const vis = Drop.visDepth.bind(Drop, depthTarget);
+    const G = GARDENS[gi], M = 1.6, R = 2.8, maxD = vis(depthTarget) + 5;
+    let deepMat = null;
     const scene = new THREE.Scene(), own = [];
     const bg = new THREE.Color(G.layers[0][1]).multiplyScalar(0.25);
     scene.background = bg.clone(); scene.fog = new THREE.Fog(bg.clone(), 5, 24);
@@ -4246,6 +4372,7 @@ const Dig = {
       const tex = TEX.soil.clone(); tex.repeat.set(6, Math.max(1, h / 2.5)); tex.needsUpdate = true;
       const mat = new THREE.MeshStandardMaterial({ color: G.layers[i][1], map: tex, roughness: 1, side: THREE.BackSide });
       const wall = new THREE.Mesh(geo, mat); wall.position.y = -d0 * M - h / 2; scene.add(wall);
+      if (i === bounds.length - 1) deepMat = mat;
       own.push(geo, mat, tex);
       if (i > 0) {   // glowing seam where a new layer starts
         const sg = new THREE.TorusGeometry(R * 0.96, 0.14, 8, 48), sm = new THREE.MeshBasicMaterial({ color: new THREE.Color(G.layers[i][1]).lerp(new THREE.Color(0xffffff), 0.45), toneMapped: false });
@@ -4288,11 +4415,16 @@ const Dig = {
     glow.scale.setScalar(2.2); scene.add(glow); own.push(glow.material);
     const cam = new THREE.PerspectiveCamera(72, 1, 0.1, 40);
     const layerBg = bounds.map((b, i) => new THREE.Color(G.layers[i][1]).multiplyScalar(0.22));
+    const deepCol = new THREE.Color(), deepBg = new THREE.Color();
+    // a ring of light that rushes past whenever a new level starts
+    const ringG = new THREE.TorusGeometry(R * 0.95, 0.22, 8, 48), ringM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false });
+    const ring = new THREE.Mesh(ringG, ringM); ring.rotation.x = Math.PI / 2; scene.add(ring); own.push(ringG, ringM);
+    let lastLv = 0, ringT = 9;
     return {
       scene, cam, egg, t: 0, landed: false,
       update(dt, depth, k) {
         this.t += dt;
-        const y = -depth * M - 0.6, t = this.t;
+        const y = -vis(depth) * M - 0.6, t = this.t;
         egg.position.set(Math.sin(t * 2.3) * 0.15, y, Math.cos(t * 1.7) * 0.15);
         egg.rotation.set(Math.sin(t * 3) * 0.25 * (1 - k), egg.rotation.y + dt * (2 + 10 * (1 - k)), Math.cos(t * 2.4) * 0.2 * (1 - k));
         glow.position.set(egg.position.x, y + 0.5, egg.position.z);
@@ -4302,8 +4434,16 @@ const Dig = {
         const sway = 1 - k * 0.7;
         cam.position.set(Math.sin(t * 0.6) * 0.7 * sway, y + 4.2 - k * 1.2, 1.25 + Math.cos(t * 0.5) * 0.4 * sway);
         cam.lookAt(egg.position.x * 0.5, y - 2.2 + k * 1.6, egg.position.z * 0.5);
-        const li = Drop.layerAt(depth);
-        scene.background.lerp(layerBg[li], Math.min(1, dt * 3)); scene.fog.color.copy(scene.background);
+        const li = Drop.layerAt(vis(depth)), lv = deepLevel(depth);
+        if (lv > 0 && deepMat) {
+          const info = deepInfo(lv);
+          deepCol.set(info.color); deepBg.copy(deepCol).multiplyScalar(0.25);
+          deepMat.color.lerp(deepCol, Math.min(1, dt * 6)); deepMat.emissive && deepMat.emissive.copy(deepCol).multiplyScalar(0.18);
+          scene.background.lerp(deepBg, Math.min(1, dt * 4));
+          if (lv !== lastLv) { lastLv = lv; ringT = 0; ringM.color.copy(deepCol).lerp(new THREE.Color(0xffffff), 0.4); }
+        } else scene.background.lerp(layerBg[li], Math.min(1, dt * 3));
+        scene.fog.color.copy(scene.background);
+        ringT += dt; ringM.opacity = Math.max(0, 1 - ringT * 1.6); ring.position.y = y - 1.5 + ringT * 9; ring.scale.setScalar(1 + ringT * 0.3);
         if (k >= 1 && !this.landed) { this.landed = true; Sound.play('thud'); }
       },
       render(renderer) {
@@ -4358,7 +4498,7 @@ const Drop = {
       this.meterSpeed = 1.15 + Math.random() * 0.25;
     } else {
       this.phase = 'hatch'; this.t = 0;
-      this.luck = Game.luckMultiplier() * (source === 'golden' ? 3 : 1);
+      this.luck = softLuck(Game.baseLuck() * (source === 'golden' ? 3 : 1)) * Game.boostLuck();
       this.placeEggForHatch();
     }
   },
@@ -4530,10 +4670,11 @@ const Drop = {
 
   /* ----- falling through the soil ----- */
   layerBounds: [0, 3, 8, 16, 30],
+  visDepth(target, d) { return target <= 60 || d <= 30 ? d : 30 + 30 * (d - 30) / (target - 30); },
   layerAt(d) { let i = 0; while (i < this.layerBounds.length - 1 && d >= this.layerBounds[i + 1]) i++; return i; },
   beginFall() {
     this.phase = 'fall'; this.t = 0; this.depth = 0;
-    this.fallDur = U.clamp(2.8 + this.depthTarget * 0.13, 3.2, 9);
+    this.fallDur = U.clamp(2.8 + this.depthTarget * 0.13, 3.2, 9) + Math.min(6, deepLevel(this.depthTarget) * 0.9);   // time to see the levels
     this.el.fall.classList.add('show');
     this.el.gifts.innerHTML = '';
     this.giftTimes = [];
@@ -4543,11 +4684,12 @@ const Drop = {
     this.giftTimes.sort((a, b) => a - b);
     this.egg.visible = false;
     this.dig = Dig.build(this.g, this.depthTarget, this.source === 'golden');
-    this.lastLayer = 0;
+    this.lastLayer = 0; this.lastDeep = 0;
+    this.el.layer.style.color = '';
     Sound.play('whoosh');
   },
-  // throws give luck: every metre of depth adds 3x (rare pets are VERY rare, so it still takes many throws)
-  currentLuck() { return (1 + this.depth * 3) * this.gifts * Game.luckMultiplier(); },
+  // throws give luck: every metre of depth adds 3x, softened past 1,000x; every 100,000 m level adds +1x on top
+  currentLuck() { return softLuck((1 + this.depth * 3) * this.gifts * Game.baseLuck()) * deepLuck(this.depth) * Game.boostLuck(); },
   spawnGift() {
     const b = document.createElement('button');
     b.className = 'gift'; b.innerHTML = '🎁<span>2X LUCK</span>';
@@ -4571,12 +4713,19 @@ const Drop = {
     this.depth = this.depthTarget * (1 - Math.pow(1 - k, 2.2));
     if (Math.floor(this.depth * 2) !== Math.floor(prev * 2)) Sound.play('dig');
     while (this.giftTimes.length && this.t >= this.giftTimes[0]) { this.giftTimes.shift(); this.spawnGift(); }
-    const G = GARDENS[this.g], li = this.layerAt(this.depth);
-    this.el.depth.textContent = this.depth.toFixed(2) + ' m';
-    this.el.layer.textContent = G.layers[li][0];
-    this.el.layer.style.background = G.layers[li][1];
+    const G = GARDENS[this.g], li = this.layerAt(this.depth), dl = deepInfo(deepLevel(this.depth));
+    this.el.depth.textContent = fmtM(this.depth);
+    this.el.layer.textContent = dl ? `LEVEL ${dl.n} • ${dl.name}  (x${dl.n + 1} luck)` : G.layers[li][0];
+    this.el.layer.style.background = dl ? dl.color : G.layers[li][1];
+    if (dl && dl.n !== this.lastDeep) {
+      this.lastDeep = dl.n;
+      this.el.layer.classList.remove('bump'); void this.el.layer.offsetWidth; this.el.layer.classList.add('bump');
+      const fl = document.createElement('div'); fl.className = 'giftFlash levelFlash'; fl.style.setProperty('--lc', dl.color);
+      fl.innerHTML = `LEVEL ${dl.n}<small>${U.esc(dl.name)}</small>`; this.el.fall.appendChild(fl); setTimeout(() => fl.remove(), 1100);
+      Sound.tone(440 + Math.min(12, dl.n) * 60, 0.2, 'triangle', 0.14); Sound.play('gift');
+    }
     this.el.luck.textContent = '+' + U.num(Math.round(this.currentLuck())) + 'x LUCK +';
-    if (li !== this.lastLayer) { this.lastLayer = li; this.el.layer.classList.remove('bump'); void this.el.layer.offsetWidth; this.el.layer.classList.add('bump'); Sound.tone(300 + li * 120, 0.15, 'triangle', 0.1); }
+    if (!dl && li !== this.lastLayer) { this.lastLayer = li; this.el.layer.classList.remove('bump'); void this.el.layer.offsetWidth; this.el.layer.classList.add('bump'); Sound.tone(300 + li * 120, 0.15, 'triangle', 0.1); }
     this.dig.update(dt, this.depth, k);
     if (k >= 1 && this.t > this.fallDur + 0.5) {
       this.el.fall.classList.remove('show');
@@ -4671,7 +4820,7 @@ const Drop = {
     r.querySelector('#revRarity').style.color = R.color === 'rainbow' ? '' : R.color;
     r.querySelector('#revOdds').textContent = U.odds(pet.odds) + (v ? `  •  ${VARIANTS[v].n} x${VARIANTS[v].mult}` : '') + (this.luck > 1.01 ? `  •  ${U.num(Math.round(this.luck))}x luck` : '');
     r.querySelector('#revName').textContent = petName(inst);
-    r.querySelector('#revStats').textContent = `${U.money(income)}/s  •  ${luckText(petLuck(inst))} luck` + (this.source === 'drop' ? `  •  ${this.depthTarget.toFixed(2)} m deep` : '');
+    r.querySelector('#revStats').textContent = `${U.money(income)}/s  •  ${luckText(petLuck(inst))} luck` + (this.source === 'drop' ? `  •  ${fmtM(this.depthTarget)} deep` + (deepLevel(this.depthTarget) ? ` (Level ${deepLevel(this.depthTarget)})` : '') : '');
     r.querySelector('#revNew').style.display = isNew ? '' : 'none';
     // a good pull gets the big show: sky beam, shockwaves, camera orbit, banner
     const tier = Hype.tier(id, v);
@@ -4748,7 +4897,7 @@ const Hype = {
     const odds = pet.odds * (v ? 1 / VARIANTS[v].chance : 1);
     el.className = 't' + tier; el.style.setProperty('--pc', col);
     el.innerHTML = `<div class="pfRays"></div><div class="pfEdge"></div>
-      <div class="pfBanner">${words[tier]}</div>
+      <div class="pfBanner">${pet.r >= 13 ? '♾️ INFINITE PULL!!!!' : pet.r >= 12 ? 'Ω OMEGA PULL!!!!' : pet.r >= 11 ? 'UNREAL PULL!!!!' : words[tier]}</div>
       <div class="pfOdds">${v ? VARIANTS[v].icon + ' ' : ''}${U.odds(odds)}</div>`;
     void el.offsetWidth; el.classList.add('show');
     Sound.play('whoosh');
@@ -4983,7 +5132,7 @@ const UI = {
   /* ---------- Dex ---------- */
   render_dex() {
     const found = Object.keys(S.discovered).length;
-    let html = `<div class="bar"><div class="pill">Discovered <b>${found}/${PETS.length}</b></div><div class="pill">Hatched <b>${S.hatches}</b></div><div class="pill">Deepest drop <b>${S.bestDepth.toFixed(2)} m</b></div></div>
+    let html = `<div class="bar"><div class="pill">Discovered <b>${found}/${PETS.length}</b></div><div class="pill">Hatched <b>${S.hatches}</b></div><div class="pill">Deepest drop <b>${fmtM(S.bestDepth)}</b></div></div>
       <div class="progress"><div style="width:${found / PETS.length * 100}%"></div></div>`;
     GARDENS.forEach((G, gi) => {
       html += `<h3 class="secTitle" style="--gc:${U.hex(G.accent)}">${G.name} ${S.gardens.includes(gi) ? '' : '🔒'}</h3><div class="grid">`;
@@ -6108,10 +6257,14 @@ const Game = {
 
   /* ---------- economy ---------- */
   income() { return S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? petIncome(p) : 0); }, 0) * (S.perks.treats ? 1.25 : 1); },
-  luckMultiplier() {
+  // pets + egg level (softened together with depth, see softLuck)
+  baseLuck() {
     const bonus = S.equipped.reduce((a, u) => { const p = S.pets.find(x => x.u === u); return a + (p ? petLuck(p) : 0); }, 0);
-    return (1 + bonus) * eggLuck(this.eggLevel()) * Admin.luck() * (S.luckGift ? S.luckGift.m : 1);
+    return (1 + bonus) * eggLuck(this.eggLevel());
   },
+  // owner panel luck and luck gifts: always full strength
+  boostLuck() { return Admin.luck() * (S.luckGift ? S.luckGift.m : 1); },
+  luckMultiplier() { return softLuck(this.baseLuck()) * this.boostLuck(); },
   strength() { return strengthForLevel(S.level); },
   eggLevel() { return eggLevel(S.level); },
   padTier(gi) { return S.pads[gi] || 0; },

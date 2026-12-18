@@ -163,7 +163,7 @@ const UI = {
   /* ---------- Dex ---------- */
   render_dex() {
     const found = Object.keys(S.discovered).length;
-    let html = `<div class="bar"><div class="pill">Discovered <b>${found}/${PETS.length}</b></div><div class="pill">Hatched <b>${S.hatches}</b></div><div class="pill">Deepest drop <b>${S.bestDepth.toFixed(2)} m</b></div></div>
+    let html = `<div class="bar"><div class="pill">Discovered <b>${found}/${PETS.length}</b></div><div class="pill">Hatched <b>${S.hatches}</b></div><div class="pill">Deepest drop <b>${fmtM(S.bestDepth)}</b></div></div>
       <div class="progress"><div style="width:${found / PETS.length * 100}%"></div></div>`;
     GARDENS.forEach((G, gi) => {
       html += `<h3 class="secTitle" style="--gc:${U.hex(G.accent)}">${G.name} ${S.gardens.includes(gi) ? '' : '🔒'}</h3><div class="grid">`;

@@ -102,7 +102,11 @@ function makeEgg(gIndex, golden, lvl = 1) {
    ========================================================================= */
 const Dig = {
   build(gi, depthTarget, golden) {
-    const G = GARDENS[gi], M = 1.6, R = 2.8, maxD = depthTarget + 5;
+    // very deep throws (100,000+ m) are squeezed into a short shaft: the first 30 m look normal, then the
+    // bedrock section stands for everything below and changes colour with every 100,000 m level
+    const vis = Drop.visDepth.bind(Drop, depthTarget);
+    const G = GARDENS[gi], M = 1.6, R = 2.8, maxD = vis(depthTarget) + 5;
+    let deepMat = null;
     const scene = new THREE.Scene(), own = [];
     const bg = new THREE.Color(G.layers[0][1]).multiplyScalar(0.25);
     scene.background = bg.clone(); scene.fog = new THREE.Fog(bg.clone(), 5, 24);
@@ -125,6 +129,7 @@ const Dig = {
       const tex = TEX.soil.clone(); tex.repeat.set(6, Math.max(1, h / 2.5)); tex.needsUpdate = true;
       const mat = new THREE.MeshStandardMaterial({ color: G.layers[i][1], map: tex, roughness: 1, side: THREE.BackSide });
       const wall = new THREE.Mesh(geo, mat); wall.position.y = -d0 * M - h / 2; scene.add(wall);
+      if (i === bounds.length - 1) deepMat = mat;
       own.push(geo, mat, tex);
       if (i > 0) {   // glowing seam where a new layer starts
         const sg = new THREE.TorusGeometry(R * 0.96, 0.14, 8, 48), sm = new THREE.MeshBasicMaterial({ color: new THREE.Color(G.layers[i][1]).lerp(new THREE.Color(0xffffff), 0.45), toneMapped: false });
@@ -167,11 +172,16 @@ const Dig = {
     glow.scale.setScalar(2.2); scene.add(glow); own.push(glow.material);
     const cam = new THREE.PerspectiveCamera(72, 1, 0.1, 40);
     const layerBg = bounds.map((b, i) => new THREE.Color(G.layers[i][1]).multiplyScalar(0.22));
+    const deepCol = new THREE.Color(), deepBg = new THREE.Color();
+    // a ring of light that rushes past whenever a new level starts
+    const ringG = new THREE.TorusGeometry(R * 0.95, 0.22, 8, 48), ringM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, toneMapped: false, blending: THREE.AdditiveBlending, depthWrite: false });
+    const ring = new THREE.Mesh(ringG, ringM); ring.rotation.x = Math.PI / 2; scene.add(ring); own.push(ringG, ringM);
+    let lastLv = 0, ringT = 9;
     return {
       scene, cam, egg, t: 0, landed: false,
       update(dt, depth, k) {
         this.t += dt;
-        const y = -depth * M - 0.6, t = this.t;
+        const y = -vis(depth) * M - 0.6, t = this.t;
         egg.position.set(Math.sin(t * 2.3) * 0.15, y, Math.cos(t * 1.7) * 0.15);
         egg.rotation.set(Math.sin(t * 3) * 0.25 * (1 - k), egg.rotation.y + dt * (2 + 10 * (1 - k)), Math.cos(t * 2.4) * 0.2 * (1 - k));
         glow.position.set(egg.position.x, y + 0.5, egg.position.z);
@@ -181,8 +191,16 @@ const Dig = {
         const sway = 1 - k * 0.7;
         cam.position.set(Math.sin(t * 0.6) * 0.7 * sway, y + 4.2 - k * 1.2, 1.25 + Math.cos(t * 0.5) * 0.4 * sway);
         cam.lookAt(egg.position.x * 0.5, y - 2.2 + k * 1.6, egg.position.z * 0.5);
-        const li = Drop.layerAt(depth);
-        scene.background.lerp(layerBg[li], Math.min(1, dt * 3)); scene.fog.color.copy(scene.background);
+        const li = Drop.layerAt(vis(depth)), lv = deepLevel(depth);
+        if (lv > 0 && deepMat) {
+          const info = deepInfo(lv);
+          deepCol.set(info.color); deepBg.copy(deepCol).multiplyScalar(0.25);
+          deepMat.color.lerp(deepCol, Math.min(1, dt * 6)); deepMat.emissive && deepMat.emissive.copy(deepCol).multiplyScalar(0.18);
+          scene.background.lerp(deepBg, Math.min(1, dt * 4));
+          if (lv !== lastLv) { lastLv = lv; ringT = 0; ringM.color.copy(deepCol).lerp(new THREE.Color(0xffffff), 0.4); }
+        } else scene.background.lerp(layerBg[li], Math.min(1, dt * 3));
+        scene.fog.color.copy(scene.background);
+        ringT += dt; ringM.opacity = Math.max(0, 1 - ringT * 1.6); ring.position.y = y - 1.5 + ringT * 9; ring.scale.setScalar(1 + ringT * 0.3);
         if (k >= 1 && !this.landed) { this.landed = true; Sound.play('thud'); }
       },
       render(renderer) {
@@ -237,7 +255,7 @@ const Drop = {
       this.meterSpeed = 1.15 + Math.random() * 0.25;
     } else {
       this.phase = 'hatch'; this.t = 0;
-      this.luck = Game.luckMultiplier() * (source === 'golden' ? 3 : 1);
+      this.luck = softLuck(Game.baseLuck() * (source === 'golden' ? 3 : 1)) * Game.boostLuck();
       this.placeEggForHatch();
     }
   },
@@ -409,10 +427,11 @@ const Drop = {
 
   /* ----- falling through the soil ----- */
   layerBounds: [0, 3, 8, 16, 30],
+  visDepth(target, d) { return target <= 60 || d <= 30 ? d : 30 + 30 * (d - 30) / (target - 30); },
   layerAt(d) { let i = 0; while (i < this.layerBounds.length - 1 && d >= this.layerBounds[i + 1]) i++; return i; },
   beginFall() {
     this.phase = 'fall'; this.t = 0; this.depth = 0;
-    this.fallDur = U.clamp(2.8 + this.depthTarget * 0.13, 3.2, 9);
+    this.fallDur = U.clamp(2.8 + this.depthTarget * 0.13, 3.2, 9) + Math.min(6, deepLevel(this.depthTarget) * 0.9);   // time to see the levels
     this.el.fall.classList.add('show');
     this.el.gifts.innerHTML = '';
     this.giftTimes = [];
@@ -422,11 +441,12 @@ const Drop = {
     this.giftTimes.sort((a, b) => a - b);
     this.egg.visible = false;
     this.dig = Dig.build(this.g, this.depthTarget, this.source === 'golden');
-    this.lastLayer = 0;
+    this.lastLayer = 0; this.lastDeep = 0;
+    this.el.layer.style.color = '';
     Sound.play('whoosh');
   },
-  // throws give luck: every metre of depth adds 3x (rare pets are VERY rare, so it still takes many throws)
-  currentLuck() { return (1 + this.depth * 3) * this.gifts * Game.luckMultiplier(); },
+  // throws give luck: every metre of depth adds 3x, softened past 1,000x; every 100,000 m level adds +1x on top
+  currentLuck() { return softLuck((1 + this.depth * 3) * this.gifts * Game.baseLuck()) * deepLuck(this.depth) * Game.boostLuck(); },
   spawnGift() {
     const b = document.createElement('button');
     b.className = 'gift'; b.innerHTML = '🎁<span>2X LUCK</span>';
@@ -450,12 +470,19 @@ const Drop = {
     this.depth = this.depthTarget * (1 - Math.pow(1 - k, 2.2));
     if (Math.floor(this.depth * 2) !== Math.floor(prev * 2)) Sound.play('dig');
     while (this.giftTimes.length && this.t >= this.giftTimes[0]) { this.giftTimes.shift(); this.spawnGift(); }
-    const G = GARDENS[this.g], li = this.layerAt(this.depth);
-    this.el.depth.textContent = this.depth.toFixed(2) + ' m';
-    this.el.layer.textContent = G.layers[li][0];
-    this.el.layer.style.background = G.layers[li][1];
+    const G = GARDENS[this.g], li = this.layerAt(this.depth), dl = deepInfo(deepLevel(this.depth));
+    this.el.depth.textContent = fmtM(this.depth);
+    this.el.layer.textContent = dl ? `LEVEL ${dl.n} • ${dl.name}  (x${dl.n + 1} luck)` : G.layers[li][0];
+    this.el.layer.style.background = dl ? dl.color : G.layers[li][1];
+    if (dl && dl.n !== this.lastDeep) {
+      this.lastDeep = dl.n;
+      this.el.layer.classList.remove('bump'); void this.el.layer.offsetWidth; this.el.layer.classList.add('bump');
+      const fl = document.createElement('div'); fl.className = 'giftFlash levelFlash'; fl.style.setProperty('--lc', dl.color);
+      fl.innerHTML = `LEVEL ${dl.n}<small>${U.esc(dl.name)}</small>`; this.el.fall.appendChild(fl); setTimeout(() => fl.remove(), 1100);
+      Sound.tone(440 + Math.min(12, dl.n) * 60, 0.2, 'triangle', 0.14); Sound.play('gift');
+    }
     this.el.luck.textContent = '+' + U.num(Math.round(this.currentLuck())) + 'x LUCK +';
-    if (li !== this.lastLayer) { this.lastLayer = li; this.el.layer.classList.remove('bump'); void this.el.layer.offsetWidth; this.el.layer.classList.add('bump'); Sound.tone(300 + li * 120, 0.15, 'triangle', 0.1); }
+    if (!dl && li !== this.lastLayer) { this.lastLayer = li; this.el.layer.classList.remove('bump'); void this.el.layer.offsetWidth; this.el.layer.classList.add('bump'); Sound.tone(300 + li * 120, 0.15, 'triangle', 0.1); }
     this.dig.update(dt, this.depth, k);
     if (k >= 1 && this.t > this.fallDur + 0.5) {
       this.el.fall.classList.remove('show');
@@ -550,7 +577,7 @@ const Drop = {
     r.querySelector('#revRarity').style.color = R.color === 'rainbow' ? '' : R.color;
     r.querySelector('#revOdds').textContent = U.odds(pet.odds) + (v ? `  •  ${VARIANTS[v].n} x${VARIANTS[v].mult}` : '') + (this.luck > 1.01 ? `  •  ${U.num(Math.round(this.luck))}x luck` : '');
     r.querySelector('#revName').textContent = petName(inst);
-    r.querySelector('#revStats').textContent = `${U.money(income)}/s  •  ${luckText(petLuck(inst))} luck` + (this.source === 'drop' ? `  •  ${this.depthTarget.toFixed(2)} m deep` : '');
+    r.querySelector('#revStats').textContent = `${U.money(income)}/s  •  ${luckText(petLuck(inst))} luck` + (this.source === 'drop' ? `  •  ${fmtM(this.depthTarget)} deep` + (deepLevel(this.depthTarget) ? ` (Level ${deepLevel(this.depthTarget)})` : '') : '');
     r.querySelector('#revNew').style.display = isNew ? '' : 'none';
     // a good pull gets the big show: sky beam, shockwaves, camera orbit, banner
     const tier = Hype.tier(id, v);
@@ -627,7 +654,7 @@ const Hype = {
     const odds = pet.odds * (v ? 1 / VARIANTS[v].chance : 1);
     el.className = 't' + tier; el.style.setProperty('--pc', col);
     el.innerHTML = `<div class="pfRays"></div><div class="pfEdge"></div>
-      <div class="pfBanner">${words[tier]}</div>
+      <div class="pfBanner">${pet.r >= 13 ? '♾️ INFINITE PULL!!!!' : pet.r >= 12 ? 'Ω OMEGA PULL!!!!' : pet.r >= 11 ? 'UNREAL PULL!!!!' : words[tier]}</div>
       <div class="pfOdds">${v ? VARIANTS[v].icon + ' ' : ''}${U.odds(odds)}</div>`;
     void el.offsetWidth; el.classList.add('show');
     Sound.play('whoosh');

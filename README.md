@@ -1,7 +1,7 @@
 # 🌱 Push-Up Gardens Simulator
 
 A colorful, smooth-shaded **3D simulator game** that runs in any modern browser on **PC, iPad and phones**.
-Play with up to 6 people per server. Do push-ups to get stronger, drop eggs deep into the ground for luck, hatch and collect **200 pets** (Common → Godly, Cosmic, Celestial and the new **Divine**, plus Gold 🥇 and Diamond 💎 versions),
+Play with up to 6 people per server. Do push-ups to get stronger, drop eggs deep into the ground for luck, hatch and collect **280 pets** (Common → Godly, Cosmic, Celestial, Divine, **Eternal** ($T/s), **Omega** ($Qa/s) and **Infinity** ($Qi/s), plus Gold 🥇 and Diamond 💎 versions),
 unlock **8 gardens** and climb the leaderboards.
 
 **Play it now:** open `index.html` in a browser. It is a single, self-contained file with Three.js built in:
@@ -38,7 +38,9 @@ no install, no internet and no server needed.
 4. **DROP! → pets.** Drops are free and eggs can't be bought: **your egg levels up every 3 levels** (more luck and a fancier shell).
    Stop the power meter in the gold **PERFECT** zone; the egg digs through 5 soil layers. Each dig hides
    **no gift (25%), one gift (50%) or two gifts (25%)**: tap them for **2x luck** each. Then the **RNG reel** spins: pitch-black
-   pets shuffle past, slow down and land on yours, showing its name, rarity and "1 in X" odds. Good pets are rare: a Celestial is 1 in 2.5 trillion and a Divine 1 in 100 trillion.
+   pets shuffle past, slow down and land on yours, showing its name, rarity and "1 in X" odds. Good pets are rare: a Divine is 1 in 100 trillion and an Infinity 1 in 1 quintillion.
+   Luck above 1,000x grows much slower, so even huge players don't get the best pet every throw.
+   Every **100,000 m** underground is a new **LEVEL** (Ruby Depths, Amber Core, Emerald Caves…): the tunnel changes colour and each level adds +1x luck.
    Good pulls (Legendary+ or Gold/Diamond) get a big show: light beam, camera orbit, fireworks and an AMAZING / INSANE / IMPOSSIBLE PULL banner,
    and everyone on the server sees a card with the pet and a beam over your head.
 5. **Pets → money.** Equipped pets follow you, earn **$ every second** (even a little while offline) and add **luck**.
@@ -55,9 +57,9 @@ no install, no internet and no server needed.
   idle, walk, run, jump and push-up animations (with IK so hands and feet stay planted), plus 24 emotes.
   **22 clothing items** to buy: 5 shirts, 4 pants, 2 shoes, 2 hairstyles, hats, shades, scarf, backpack, cape and angel wings.
 - **Chat** with speech bubbles over heads, and **pet trading** between players.
-- **200 pets** with unique blocky-but-smooth 3D models (rounded blocks, toy style) that move in their own way (trot, hop, squish, waddle, scurry, swim, stomp, fly),
+- **280 pets** with unique blocky-but-smooth 3D models (rounded blocks, toy style) that move in their own way (trot, hop, squish, waddle, scurry, swim, stomp, fly),
   blink, wag their tails and have one of 5 **personalities** (Playful, Sleepy, Proud, Shy, Hyper) that decides their idle tricks.
-  **11 rarities** (Common → Secret, Godly, Cosmic, Celestial, Divine) and Gold / Diamond variants,
+  **14 rarities** (Common → Secret, Godly, Cosmic, Celestial, Divine, Eternal, Omega, Infinity) and Gold / Diamond variants,
   luck bonuses, income, inventory, equip/unequip, *Equip Best*, selling, a hatch animation and a **Pet Dex**.
 - **50 pad upgrades per garden** (Yoga Mat → Ultimate Pad), each with its own pattern (planks, scales, stars, lava veins, circuits, gems…), bought at an in-world button, **rebirths**, plus **40 free push-up styles**, each with its own animation (knee, wide, diamond, incline, decline, clap, spiderman, archer,
   pike, hindu, superman, typewriter, one-arm, fingertip, double/triple clap, handstand, planche, cosmic one-finger).
@@ -145,7 +147,7 @@ node tools/build.mjs
 ```
 (Node.js 18+ is needed only to rebuild. Playing the game never needs Node.)
 
-- **New pet:** add a line to `PETS` (`g` garden, `r` rarity 0–10, `t` body type, colors, features).
+- **New pet:** add a line to `PETS` (`g` garden, `r` rarity 0–13, `t` body type, colors, features).
 - **New push-up style:** add a line to `EXERCISES` and, for a new animation, a `case` in `Character.posePushup`.
 - **New garden:** add an entry to `GARDENS` (and a matching theme in `THEMES` in `world.js`). It automatically uses the shared `LAYOUT`.
 - **Move something in every garden at once:** edit `LAYOUT` at the top of `world.js`.
